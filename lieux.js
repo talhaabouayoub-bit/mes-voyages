@@ -24,7 +24,7 @@ export const LIEUX = [
 ];
 export const VILLES = { mekkah: 'Makkah', madinah: 'Madinah', miqat: 'Miqats' };
 export const MOTS = {
-  mekkah: "Ces visites ne font pas partie des rites de l'Omra : ceux-ci s'accomplissent au miqat puis au Masjid al-Haram.",
+  mekkah: "Pour l'Omra, les rites s'accomplissent au miqat puis au Masjid al-Haram : les autres visites n'en font pas partie. Pour le Hajj, Mina, Arafat et Mouzdalifa sont des lieux de rites, à des jours fixés.",
   madinah: "Visiter Médine n'est pas un rite de l'Omra, mais prier dans la Mosquée du Prophète ﷺ est un immense mérite.",
   miqat: "On entre en ihram au miqat, avant de le dépasser. En avion, tenez-vous prêt avant : on est à sa hauteur avant d'atterrir. Pour la plupart des savants, Djeddah n'est pas un miqat pour le voyageur. En cas de doute sur votre trajet, demandez à une personne de science.",
 };

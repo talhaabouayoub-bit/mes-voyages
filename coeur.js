@@ -18,6 +18,8 @@ export const TEINTES = ['nuit', 'emeraude', 'terre', 'prune', 'ardoise'];
 export const PAYS = [['Europe/Paris', 'France'], ['Asia/Riyadh', 'Arabie saoudite'], ['Africa/Algiers', 'Algérie'], ['Africa/Casablanca', 'Maroc'], ['Africa/Tunis', 'Tunisie'], ['Europe/Istanbul', 'Turquie'], ['Africa/Cairo', 'Égypte'], ['Asia/Dubai', 'Émirats arabes unis'], ['Asia/Qatar', 'Qatar'], ['Asia/Amman', 'Jordanie'], ['Europe/Zurich', 'Suisse'], ['Europe/Brussels', 'Belgique'], ['Europe/Madrid', 'Espagne'], ['Europe/Rome', 'Italie'], ['Europe/Berlin', 'Allemagne'], ['Europe/London', 'Royaume-Uni'], ['Europe/Lisbon', 'Portugal'], ['Africa/Dakar', 'Sénégal']];
 /* Ce qu'un lien « sans numéros » n'emporte jamais. */
 export const PRIVES = ['ref', 'tel', 'contact', 'acces', 'place', 'note', 'prix'];
+/* Pour un véhicule personnel, `num` peut porter la plaque. */
+const prives = (e) => (e.type === 'voiture' ? [...PRIVES, 'num'] : PRIVES);
 const TEXTES = ['nom', 'de', 'a', 'num', 'ref', 'place', 'quai', 'bagage', 'contact', 'tel', 'prix', 'adresse', 'acces', 'note'];
 
 export const nouvelId = () => [...crypto.getRandomValues(new Uint8Array(9))].map((b) => (b % 36).toString(36)).join('') + Date.now().toString(36);
@@ -55,6 +57,14 @@ export function zoneLe(v, jour, heure) {
   let z = P[0].z; for (const p of P) if (p.t <= instant(jour, heure, p.z)) z = p.z; return z;
 }
 export const nomPays = (z) => PAYS.find((p) => p[0] === z)?.[1] || String(z).split('/').at(-1).replace(/_/g, ' ');
+/* Quitter un logement sans heure : à midi, ou au premier départ du jour s'il est plus tôt. Jamais avant l'arrivée. */
+function sortie(v, e) {
+  if (e.hf) return instant(e.jf, e.hf, e.zf); const L = [instant(e.jf, '12:00', e.zf)];
+  for (const x of v.etapes) if (TYPES[x.type].sens && x.hd) { const p = depart(x)?.partir, d = instant(x.jd, x.hd, x.zd); if (p && surPlace(p, x.zd).jour === e.jf) L.push(p); else if (x.jd === e.jf) L.push(d); }
+  return Math.max(Math.min(...L), e.jd === e.jf ? instant(e.jd, e.hd, e.zd) : 0);
+}
+/* Un billet a servi : arrivée passée, ou jour passé sans heure d'arrivée. Un logement sans date de sortie reste utile. */
+export const servi = (e, now) => (e.jf ? instant(e.jf, e.hf, e.zf) : TYPES[e.type].nuit ? Infinity : instant(e.jd, '', e.zd)) <= now;
 /* Tous les moments du voyage, dans l'ordre réel : départs, arrivées, entrées et sorties de logement. */
 export function moments(v) {
   const M = [];
@@ -62,7 +72,7 @@ export function moments(v) {
     const T = TYPES[e.type], base = { e, id: e.id }, p = depart(e);
     if (p?.partir) M.push({ ...base, quoi: 'partir', t: p.partir, ...surPlace(p.partir, e.zd), zone: e.zd, titre: partirPour(e), note: `Être sur place à ${surPlace(p.la, e.zd).heure}, soit ${duree(p.av)} avant. Route : ${duree(e.rt)}.` });
     M.push({ ...base, quoi: 'debut', t: instant(e.jd, e.hd, e.zd), jour: e.jd, heure: e.hd, zone: e.zd, titre: T.nuit ? 'Arrivée : ' + titre(e) : titre(e) });
-    if (e.jf && (T.sens || T.nuit)) M.push({ ...base, quoi: 'fin', t: instant(e.jf, e.hf, e.zf), jour: e.jf, heure: e.hf, zone: e.zf, titre: T.nuit ? 'Quitter : ' + titre(e) : 'Arrivée : ' + (e.a || T.nom) });
+    if (e.jf && (T.sens || T.nuit)) M.push({ ...base, quoi: 'fin', t: T.nuit ? sortie(v, e) : instant(e.jf, e.hf, e.zf), jour: e.jf, heure: e.hf, zone: e.zf, titre: T.nuit ? 'Quitter : ' + titre(e) : 'Arrivée : ' + (e.a || T.nom) });
   }
   return M.sort((a, b) => a.t - b.t || ({ fin: 0, partir: 1, debut: 2 }[a.quoi] - { fin: 0, partir: 1, debut: 2 }[b.quoi]));
 }
@@ -85,7 +95,7 @@ export function verifier(e) {
   if (T.champs.nom && !e.nom) return `Il manque : ${T.champs.nom.toLowerCase()}.`;
   if (T.sens && !e.de && !e.a) return "Indiquez au moins le départ ou l'arrivée.";
   if (Number.isInteger(e.rt) && e.rt > 0 && e.type in AVANCE && !e.hd) return "Il manque l'heure de départ, pour calculer quand partir.";
-  if (e.hf && !e.jf) return "Il manque la date d'arrivée.";
+  if (e.hf && !e.jf) return T.nuit ? 'Il manque la date de départ.' : "Il manque la date d'arrivée.";
   if (e.jf && (e.hd && e.hf ? instant(e.jf, e.hf, e.zf) <= instant(e.jd, e.hd, e.zd) : e.jf < e.jd)) return T.nuit ? "Le départ est avant l'arrivée." : "L'arrivée est avant le départ. Vérifiez aussi les pays.";
   return '';
 }
@@ -109,7 +119,7 @@ export function nettoyer(v) {
 /* Copie à envoyer : jamais les cases cochées ; sans les numéros si « complet » est faux. */
 export function pourEnvoi(v, { numeros, billets }) {
   const c = structuredClone(v); c.masque = !numeros; delete c.recus; delete c.majRecue; c.liste.forEach((x) => { x.fait = false; });
-  for (const e of c.etapes) { if (!billets) e.pj = []; if (!numeros) for (const p of PRIVES) delete e[p]; }
+  for (const e of c.etapes) { if (!billets) e.pj = []; if (!numeros) for (const p of prives(e)) delete e[p]; }
   return c;
 }
 /* Ce qui vient d'un envoi : sert à distinguer « retiré par l'expéditeur » de « ajouté par moi ». Ne part jamais dans un envoi. */
@@ -126,7 +136,7 @@ export function retirees(mien, recu, sauvegarde) {
 export function fusionner(mien, recu, sauvegarde = false) {
   const r = structuredClone(recu), vieux = new Map(mien.etapes.map((e) => [e.id, e])), f = new Map(mien.liste.map((x) => [x.id, x]));
   const ancien = plusAncien(mien, recu, sauvegarde), otees = new Set(retirees(mien, recu, sauvegarde).map((e) => e.id)), venus = new Set(ancien || sauvegarde ? [] : mien.recus || []);
-  for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])]; for (const p of PRIVES) if (!e[p] && m[p]) e[p] = m[p]; }
+  for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])]; for (const p of prives(e)) if (!e[p] && m[p]) e[p] = m[p]; }
   r.liste.forEach((x) => { if (f.get(x.id)?.fait) x.fait = true; });
   if (sauvegarde) { r.recus = mien.recus; r.majRecue = mien.majRecue; r.masque = false; }
   else { marquerRecu(r); if (ancien) { r.recus = [...new Set([...(mien.recus || []), ...r.recus])]; r.majRecue = Math.max(r.maj, mien.majRecue || 0); } }

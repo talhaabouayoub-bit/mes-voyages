@@ -1,4 +1,4 @@
-const VERSION = 'mes-voyages-d12998b1c7';
+const VERSION = 'mes-voyages-9224dba225';
 const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'coeur.js', 'lieux.js', 'stock.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png'];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 /* Le cache est commun à tout le site : n'effacer que les siens. */

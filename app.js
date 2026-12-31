@@ -21,7 +21,13 @@ function bulle(t, action) {
   clearTimeout(bulle.m); bulle.m = setTimeout(() => { b.className = ''; }, action ? 7000 : 2600);
 }
 const rate = (e) => { console.error(e); bulle(e?.name === 'QuotaExceededError' ? "Plus de place dans le téléphone pour l'appli." : e?.message || "Une erreur s'est produite."); };
-async function garder(x = v) { x.maj = Date.now(); await S.garder(x); const i = V.findIndex((y) => y.id === x.id); if (i < 0) V.push(x); else V[i] = x; navigator.storage?.persist?.().catch(() => {}); }
+/* Plusieurs fenêtres : chaque changement part de la version en base, puis les autres fenêtres relisent. */
+const canal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mes-voyages') : null;
+function ranger(x) { const i = V.findIndex((y) => y.id === x.id); if (i < 0) V.push(x); else V[i] = x; if (v?.id === x.id) v = x; canal?.postMessage(1); navigator.storage?.persist?.().catch(() => {}); return x; }
+async function garder(x) { x.maj = Date.now(); await S.garder(x); return ranger(x); }
+const changer = async (id, f) => ranger(await S.changer(id, (y) => { const r = f(y) || y; r.maj = Date.now(); return r; }));
+async function relire() { V = await S.tous(); if (v) { const x = V.find((y) => y.id === v.id); if (x || !F.open) v = x || null; } if (!F.open && !$('input:focus')) rafraichir(); }
+if (canal) canal.onmessage = () => relire().catch(rate);
 
 /* ---------- Navigation : le bouton « retour » d'Android ferme la feuille, puis le voyage ---------- */
 /* Le message « Annuler » vit dans la feuille quand elle est ouverte : le sortir avant de la vider. */
@@ -42,13 +48,19 @@ addEventListener('popstate', () => {
 function entrer(id, o = 'now') { v = V.find((x) => x.id === id); onglet = o; history.pushState({ v: id }, ''); rendre(); scrollTo(0, 0); }
 
 /* ---------- Écrans ---------- */
-function rendre() {
-  barre.hidden = !v; if (!v) { app.innerHTML = accueil(); return; }
+let affiche = '';
+function rendre() { barre.hidden = !v; app.innerHTML = affiche = v ? voyage() : accueil(); if (v) vignettes(app); }
+/* Rafraîchissement automatique : ne touche à rien si rien n'a changé, sinon au seul compte à rebours, et garde la sélection (VoiceOver, clavier). */
+function rafraichir() {
+  const n = v ? voyage() : accueil(), R = /(<p class="cpt" id="cpt">)(.*?)<\/p>/; if (n === affiche) return;
+  if ($('#cpt') && R.test(n) && n.replace(R, '') === affiche.replace(R, '')) { affiche = n; $('#cpt').innerHTML = n.match(R)[2]; return; }
+  const q = 'button,a,input', i = $$(q, app).indexOf(document.activeElement); rendre(); if (i >= 0) $$(q, app)[i]?.focus({ preventScroll: true });
+}
+function voyage() {
   const O = [['now', 'boussole', 'Maintenant'], ['prog', 'route', 'Programme'], ['billets', 'billet', 'Billets'], ...(v.genre === 'omra' ? [['lieux', 'miqat', 'Lieux']] : []), ['faire', 'liste', 'À préparer']];
   barre.innerHTML = O.map(([k, i, t]) => `<button data-onglet="${k}"${k === onglet ? ' aria-current="page"' : ''}>${ic(i)}${t}</button>`).join('');
-  app.innerHTML = `<header class="haut"><button class="rond" data-do="retour" aria-label="Tous mes voyages">${ic('retour')}</button><div class="grow"><p>${h(v.nom)}</p><small>${h(plage(v))}</small></div><button class="rond" data-do="partage" aria-label="Partager ce voyage">${ic('envoi')}</button><button class="rond" data-do="reglages" aria-label="Modifier le voyage">${ic('points')}</button></header>`
+  return `<header class="haut"><button class="rond" data-do="retour" aria-label="Tous mes voyages">${ic('retour')}</button><div class="grow"><p>${h(v.nom)}</p><small>${h(plage(v))}</small></div><button class="rond" data-do="partage" aria-label="Partager ce voyage">${ic('envoi')}</button><button class="rond" data-do="reglages" aria-label="Modifier le voyage">${ic('points')}</button></header>`
     + { now: vueNow, prog: vueProg, billets: vueBillets, lieux: vueLieux, faire: vueFaire }[onglet]() + (onglet === 'prog' || onglet === 'now' && v.etapes.length ? `<button class="act plus" data-do="ajouter">${ic('plus')}Étape</button>` : '');
-  vignettes(app);
 }
 function accueil() {
   const now = Date.now(), L = V.map((x) => ({ x, s: C.situer(x, now) })).sort((a, b) => a.s.fini - b.s.fini || (a.s.M[0]?.t || 9e15) - (b.s.M[0]?.t || 9e15));
@@ -75,7 +87,7 @@ function vueNow() {
   const s = C.situer(v, Date.now()), m = s.suivant;
   if (!s.M.length) return vide('avion', 'Ajoutez votre première étape', "Un vol, un bus, un hôtel : commencez par ce que vous connaissez. L'appli range tout dans l'ordre.", 'ajouter', 'Ajouter une étape');
   const cl = `heros t-${v.teinte}`;
-  if (!m) return `<section class="${cl}">${deco(v)}<p class="sur">${h(v.nom)}</p><h1>Voyage terminé</h1><p class="cpt">${v.genre === 'omra' ? "Qu'Allah accepte votre Omra." : 'Bon retour.'}</p></section>`;
+  if (!m) return `<section class="${cl}">${deco(v)}<p class="sur">${h(v.nom)}</p><h1>Voyage terminé</h1><p class="cpt">${v.genre === 'omra' ? "Qu'Allah accepte votre Omra ou votre Hajj." : 'Bon retour.'}</p></section>`;
   const r = C.reste(m.t - Date.now()), suite = s.M.slice(s.M.indexOf(m) + 1, s.M.indexOf(m) + 5), af = v.liste.filter((x) => !x.fait).length, fin = m.quoi === 'fin', pt = m.quoi === 'partir', dt = pt ? m.note : details(m.e);
   return `<section class="${cl}">${deco(v)}<p class="sur">${pt ? 'Il faut partir dans' : s.avant ? 'Départ dans' : s.enRoute ? (fin && C.TYPES[m.e.type].sens ? 'En route, arrivée dans' : 'En route, prochaine étape dans') : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
     <div class="souche"><p class="hh">${h(heure(m))} <small>${h(maj1(jourTxt(m.jour)))}</small> ${fin ? '' : puce(m.e)}</p><h1>${h(m.titre)}</h1>${dt ? `<p class="note">${h(dt)}</p>` : ''}${pt ? '' : refs(m.e)}${boutons(m.e, { fin })}</div></section>
@@ -92,7 +104,8 @@ function vueProg() {
 function vueBillets() {
   const B = C.moments(v).filter((m) => m.quoi === 'debut' && (m.e.ref || m.e.pj.length || ['avion', 'bus', 'train'].includes(m.e.type)));
   if (!B.length) return vide('billet', 'Vos billets iront ici', 'Dans chaque étape : le numéro de réservation, une photo du QR code, ou le PDF du billet.', 'ajouter', 'Ajouter une étape');
-  return `<h2>Billets et réservations</h2>` + B.map((m) => { const e = m.e, s = C.TYPES[e.type].sens; return `<article class="billet t-${v.teinte}" id="b-${h(e.id)}"><div class="bh">${ic(e.type)}<div><b>${h(e.num || (s ? C.TYPES[e.type].nom : C.titre(e)))}</b><br>${h(maj1(jourTxt(e.jd)))}</div></div><div class="bb">${s ? `<div class="trajet"><div><b>${h(e.hd || '…')}</b>${h(e.de || '')}</div>${ic('fleche')}<div><b>${h(e.hf || '…')}</b>${h(e.a || '')}</div></div>` : ''}${refs(e)}${pjs(e)}${boutons(e, { billets: 1 })}<div class="acts"><button class="act" data-etape="${h(e.id)}">${ic(e.pj.length ? 'crayon' : 'photo')}${e.pj.length ? 'Modifier' : 'Ajouter le billet ou le QR code'}</button></div></div></article>`; }).join('');
+  const now = Date.now(), P = B.filter((m) => C.servi(m.e, now)), A = B.filter((m) => !P.includes(m)), carte = (m) => { const e = m.e, s = C.TYPES[e.type].sens; return `<article class="billet t-${v.teinte}" id="b-${h(e.id)}"><div class="bh">${ic(e.type)}<div><b>${h(e.num || (s ? C.TYPES[e.type].nom : C.titre(e)))}</b><br>${h(maj1(jourTxt(e.jd)))}</div></div><div class="bb">${s ? `<div class="trajet"><div><b>${h(e.hd || '…')}</b>${h(e.de || '')}</div>${ic('fleche')}<div><b>${h(e.hf || '…')}</b>${h(e.a || '')}</div></div>` : ''}${refs(e)}${pjs(e)}${boutons(e, { billets: 1 })}<div class="acts"><button class="act" data-etape="${h(e.id)}">${ic(e.pj.length ? 'crayon' : 'photo')}${e.pj.length ? 'Modifier' : 'Ajouter le billet ou le QR code'}</button></div></div></article>`; };
+  return (A.length ? `<h2>Billets et réservations</h2>` + A.map(carte).join('') : '') + (P.length ? `<h2>Déjà passés</h2>` + P.map(carte).join('') : '');
 }
 const pjs = (e, modif) => e.pj.length ? `<div class="pjs">${e.pj.map((id) => `<div class="pjb"><button type="button" class="pj" data-pj="${h(id)}" aria-label="Ouvrir le billet"></button>${modif ? `<button type="button" class="x" data-otepj="${h(id)}" aria-label="Retirer ce billet">${ic('fermer')}</button>` : ''}</div>`).join('')}</div>` : '';
 function vueLieux() {
@@ -106,7 +119,7 @@ function vueFaire() {
 const vide = (i, t, d, a, b) => `<div class="carte vide">${ic(i)}<h2>${t}</h2><p>${d}</p><button class="act fort" data-do="${a}">${ic('plus')}${b}</button></div>`;
 
 /* ---------- Feuilles ---------- */
-const tete = (t) => `<div class="ft"><h1>${h(t)}</h1><button type="button" class="rond" data-do="fermer" aria-label="Fermer">${ic('fermer')}</button></div>`;
+const tete = (t) => `<div class="ft"><h1 id="titre">${h(t)}</h1><button type="button" class="rond" data-do="fermer" aria-label="Fermer">${ic('fermer')}</button></div>`;
 function feuilleVoyage(x) {
   const g = x?.genre || 'omra';
   ouvrir(`<form class="f" data-form="voyage" data-saisie data-id="${h(x?.id || '')}">${tete(x ? 'Modifier le voyage' : 'Nouveau voyage')}
@@ -176,7 +189,7 @@ async function voirPj(id) {
   if (F.open && $('form[data-saisie]', F)) { lire($('form', F)); const e = E, n = E.neuf, s = sale; vueImage(f, () => { feuilleEtape(e, n); sale = s; }); } else vueImage(f);
 }
 function vueImage(f, apres) {
-  ouvrir(`<div class="vue"><div class="ft"><h1>Billet</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div><button class="cadre" aria-label="Agrandir ou réduire"><img alt="Billet" src="${f.u}"></button></div>`, 'blanc');
+  ouvrir(`<div class="vue"><div class="ft"><h1 id="titre">Billet</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div><button class="cadre" aria-label="Agrandir ou réduire"><img alt="Billet" src="${f.u}"></button></div>`, 'blanc');
   if (apres) { sale = true; auRetour = apres; history.pushState({ f: 2 }, ''); } $('.rond', F).onclick = fermer; $('.cadre', F).onclick = (e) => e.currentTarget.classList.toggle('zoom');
   navigator.wakeLock?.request('screen').then((w) => { veille = w; }).catch(() => {});
 }
@@ -201,7 +214,7 @@ async function ajouterFichiers(L, cible) {
 /* ---------- Partage et sauvegarde ---------- */
 const b64 = (buf) => new Promise((r) => { const l = new FileReader(); l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(new Blob([buf])); });
 async function paquet(L, nom, sauvegarde = false) {
-  const fichiers = []; for (const x of L) for (const e of x.etapes) for (const id of e.pj) { const f = await S.fichier(id); if (f) fichiers.push({ id, nom: f.nom, type: f.type, b: await b64(f.buf) }); }
+  const fichiers = []; for (const x of L) for (const e of x.etapes || []) for (const id of e?.pj || []) { const f = await S.fichier(id); if (f) fichiers.push({ id, nom: f.nom, type: f.type, b: await b64(f.buf) }); }
   return new File([JSON.stringify({ app: 'mes-voyages', v: 1, sauvegarde, voyages: L, fichiers })], nom.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60) + '.txt', { type: 'text/plain' });
 }
 function telecharger(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
@@ -210,6 +223,7 @@ let pret = {};
 function feuillePartage() {
   ouvrir(`<div class="f">${tete('Partager ce voyage')}<p>La personne reçoit une copie, qu'elle peut modifier de son côté. Si vous changez quelque chose, envoyez-la à nouveau : son voyage sera mis à jour.</p>
     <label class="carte inter"><span><b>Avec les numéros et les notes</b><br><small>Réservations, places, téléphones, prix, codes d'accès. À n'envoyer qu'à une personne de confiance.</small></span><input type="checkbox" id="num"></label>
+    <div class="info">${ic('info')}<div>Même sans cette case, la personne voit les dates, les trajets et les adresses : hôtels, logements, et votre domicile si vous l'avez écrit comme lieu de départ.</div></div>
     <div class="carte"><h3>Par lien</h3><p class="note">Le programme, sans les images des billets. Toute personne qui a le lien peut le lire.</p><div class="acts"><button class="act fort" data-do="envlien" disabled>${ic('envoi')}Envoyer le lien</button><button class="act" data-do="copielien" disabled>Copier</button></div></div>
     <div class="carte"><h3>Par fichier</h3><p class="note" id="mot"></p><div class="acts"><button class="act fort" data-do="envfichier" disabled>${ic('envoi')}Envoyer le fichier</button></div></div></div>`);
   const prep = async () => {
@@ -250,7 +264,8 @@ async function accepter(deux) {
   for (const x of recu.L) {
     const map = new Map(); for (const f of recu.fichiers) if (x.etapes.some((e) => e.pj.includes(f.id))) { const id = deux ? C.nouvelId() : f.id; await S.garderFichier({ ...f, id }); map.set(f.id, id); }
     x.etapes.forEach((e) => { e.pj = e.pj.filter((i) => map.has(i)).map((i) => map.get(i)); });
-    const m = V.find((y) => y.id === x.id); let r = x; if (m && deux) { r.id = C.nouvelId(); r.nom = (r.nom + ' (reçu)').slice(0, 80); } else if (m) r = C.fusionner(m, x, recu.sauvegarde); else if (!recu.sauvegarde) C.marquerRecu(r); r.masque = false; await garder(r); if (v?.id === r.id) v = r;
+    const m = V.find((y) => y.id === x.id), r = x; if (m && deux) { r.id = C.nouvelId(); r.nom = (r.nom + ' (reçu)').slice(0, 80); } else if (!m && !recu.sauvegarde) C.marquerRecu(r);
+    if (m && !deux) await changer(x.id, (y) => Object.assign(C.fusionner(y, x, recu.sauvegarde), { masque: false })); else { r.masque = false; await garder(r); }
   }
   urls.clear(); const seul = recu.L.length === 1; recu = null; bulle(seul ? 'Voyage ajouté' : 'Voyages ajoutés'); fini();
 }
@@ -275,8 +290,9 @@ const FAIRE = {
   envlien: () => partager({ title: v.nom, text: `Notre voyage : ${v.nom}`, url: pret.lien }), copielien: () => copier(pret.lien), envfichier: () => envoyerFichier(pret.fichier),
   envappli: () => partager({ title: 'Mes Voyages', url: location.origin + location.pathname }), accepter: () => accepter(false), accepter2: () => accepter(true),
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
-  supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
-  supetape: async () => { const x = v, i = x.etapes.findIndex((e) => e.id === E.id), [e] = x.etapes.splice(i, 1); await garder(x); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => { x.etapes.push(e); garder(x).then(rendre); } }); },
+  supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); canal?.postMessage(1); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
+  supetape: async () => { const id = v.id, e = v.etapes.find((y) => y.id === E.id); await changer(id, (y) => { y.etapes = y.etapes.filter((z) => z.id !== e.id); }); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => changer(id, (y) => { y.etapes.push(e); }).then(rendre).catch(rate) }); },
+  secours: async () => envoyerFichier(await paquet(V, 'Secours Mes Voyages', true)),
   copieetape: () => { lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.pays; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
 };
 document.addEventListener('click', (ev) => {
@@ -288,11 +304,11 @@ document.addEventListener('click', (ev) => {
     if (d.lieu) { const l = LIEUX.find((x) => x.id === d.lieu); feuilleEtape(neuve(l.v === 'miqat' ? 'miqat' : 'visite', { nom: l.nom, gps: l.gps }), true); }
     if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj);
     if (d.otepj) { lire($('form', F)); E.pj = E.pj.filter((x) => x !== d.otepj); sale = true; $('#pjs', F).innerHTML = pjs(E, 1); vignettes(F); }
-    if (d.oteliste) { const i = v.liste.findIndex((x) => x.id === d.oteliste), [x] = v.liste.splice(i, 1), w = v; return garder().then(() => { rendre(); bulle('Retiré', { t: 'Annuler', f: () => { w.liste.splice(i, 0, x); garder(w).then(rendre); } }); }); }
+    if (d.oteliste) { const id = v.id, i = v.liste.findIndex((x) => x.id === d.oteliste), x = v.liste[i]; return changer(id, (y) => { y.liste = y.liste.filter((z) => z.id !== x.id); }).then(() => { rendre(); bulle('Retiré', { t: 'Annuler', f: () => changer(id, (y) => { y.liste.splice(i, 0, x); }).then(rendre).catch(rate) }); }); }
   }).catch(rate);
 });
 document.addEventListener('change', (ev) => {
-  const c = ev.target; if (c.dataset.coche) { v.liste.find((x) => x.id === c.dataset.coche).fait = c.checked; garder().catch(rate); }
+  const c = ev.target; if (c.dataset.coche) { const { coche } = c.dataset, fait = c.checked; changer(v.id, (y) => { const x = y.liste.find((z) => z.id === coche); if (x) x.fait = fait; }).catch(rate); }
   if ('fichier' in c.dataset) { lire(c.form); ajouter([...c.files]); c.value = ''; } if ('paquet' in c.dataset && c.files[0]) recevoirFichier(c.files[0]).catch(rate);
   if (c.name === 'zd' || c.name === 'zf') E.pays = ''; if (c.name === 'jd' || c.name === 'hd') proposerPays(c.form);
   if (c.name === 'jd' && c.form?.jf && !c.form.jf.value && C.TYPES[E.type].sens) c.form.jf.value = c.value;
@@ -300,11 +316,11 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target, d = new FormData(f), err = (t) => { const z = $('.err', f); z.textContent = t; z.hidden = !t; };
   (async () => {
-    if (f.dataset.form === 'liste') { const t = d.get('t').trim(); if (!t) return; v.liste.push({ id: C.nouvelId(), t, fait: false }); await garder(); rendre(); $('[data-form=liste] input').focus(); }
+    if (f.dataset.form === 'liste') { const t = d.get('t').trim(); if (!t) return; await changer(v.id, (y) => { y.liste.push({ id: C.nouvelId(), t, fait: false }); }); rendre(); $('[data-form=liste] input').focus(); }
     if (f.dataset.form === 'recevoir') { try { apercu([await C.depuisTexte(d.get('lien'))]); } catch (e) { err(e.message); } }
     if (f.dataset.form === 'voyage') {
       const nom = d.get('nom').trim(); if (!nom) return err('Donnez un nom à ce voyage.'); const genre = d.get('genre'), teinte = d.get('teinte');
-      if (f.dataset.id) { Object.assign(v, { nom, genre, teinte }); if (genre !== 'omra' && onglet === 'lieux') onglet = 'now'; await garder(); return fini(); }
+      if (f.dataset.id) { await changer(v.id, (y) => { Object.assign(y, { nom, genre, teinte }); }); if (genre !== 'omra' && onglet === 'lieux') onglet = 'now'; return fini(); }
       const x = { id: C.nouvelId(), nom, genre, teinte, maj: 0, masque: false, etapes: [], liste: LISTES[genre].map((t) => ({ id: C.nouvelId(), t, fait: false })) }; await garder(x); sale = false;
       F.close(); remplir(''); v = x; onglet = 'now'; history.replaceState({ v: x.id }, ''); rendre(); scrollTo(0, 0);
     }
@@ -312,18 +328,18 @@ document.addEventListener('submit', (ev) => {
       if (f.dataset.attend) return; f.dataset.attend = 1; const deja = refuses; await ajouts; delete f.dataset.attend; if (!f.isConnected) return;
       if (refuses > deja) return err("Un billet n'a pas pu être ajouté. Réessayez, ou enregistrez sans lui.");
       lire(f); if (C.TYPES[E.type].sens && E.jf && !E.hf && E.jf === E.jd) E.jf = ''; const p = C.verifier(E); if (p) return err(p); const e = structuredClone(E); delete e.neuf; delete e.pays;
-      const i = v.etapes.findIndex((x) => x.id === e.id); if (i < 0) v.etapes.push(e); else v.etapes[i] = e; await garder(); fini(); bulle('Enregistré');
+      await changer(v.id, (y) => { const i = y.etapes.findIndex((x) => x.id === e.id); if (i < 0) y.etapes.push(e); else y.etapes[i] = e; }); fini(); bulle('Enregistré');
     }
   })().catch(rate);
 });
-setInterval(() => { if (!document.hidden && !F.open && (!v || onglet === 'now')) rendre(); }, 30000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && !F.open && !$('input:focus')) rendre(); });
+setInterval(() => { if (!document.hidden && !F.open && (!v || onglet === 'now')) rafraichir(); }, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) relire().catch(console.error); });
 
 try {
   V = await S.tous(); S.menage(V).catch(() => {}); history.replaceState({}, '', location.href);
   const en = V.filter((x) => { const s = C.situer(x, Date.now()); return s.M.length && !s.avant && !s.fini; }); if (en.length === 1 && !location.hash) entrer(en[0].id); else rendre();
   if (location.hash.startsWith('#v=')) recevoirLien();
-} catch (e) { console.error(e); app.innerHTML = `<div class="carte vide">${ic('info')}<h2>L'appli ne peut pas enregistrer ici</h2><p>Quittez la navigation privée, ou ouvrez ce lien dans Safari ou Chrome.</p></div>`; }
+} catch (e) { console.error(e); barre.hidden = true; app.innerHTML = V.length ? `<div class="carte vide">${ic('info')}<h2>Un voyage ne peut pas s'afficher</h2><p>Vos voyages sont toujours dans ce téléphone. Enregistrez-en une copie avant toute autre chose, et n'effacez pas les données du navigateur.</p><p class="note">Détail : ${h(e?.message)}</p><button class="act fort" data-do="secours">${ic('envoi')}Enregistrer une copie</button></div>` : `<div class="carte vide">${ic('info')}<h2>L'appli ne peut pas enregistrer ici</h2><p>Quittez la navigation privée, ou ouvrez ce lien dans Safari ou Chrome.</p><p class="note">Détail : ${h(e?.message)}</p></div>`; }
 if ('serviceWorker' in navigator) {
   const avant = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (avant && !F.open) location.reload(); });

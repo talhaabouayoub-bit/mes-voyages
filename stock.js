@@ -11,11 +11,21 @@ async function op(magasin, mode, f) {
 }
 export const tous = () => op('voyages', 'readonly', (s) => s.getAll());
 export const garder = (v) => op('voyages', 'readwrite', (s) => s.put(v));
+/* Relit la version en base, la change et l'enregistre d'un seul bloc : une autre fenêtre ouverte ne peut pas être écrasée. */
+export async function changer(id, f) {
+  const b = await ouvrirBase();
+  return new Promise((ok, non) => {
+    const t = b.transaction('voyages', 'readwrite'), s = t.objectStore('voyages'), g = s.get(id); let r, err;
+    g.onsuccess = () => { try { if (!g.result) throw Error('Ce voyage a été supprimé dans une autre fenêtre.'); r = f(g.result); s.put(r); } catch (e) { err = e; t.abort(); } };
+    t.oncomplete = () => ok(r); t.onerror = t.onabort = () => non(err || t.error || Error('Enregistrement impossible'));
+  });
+}
 export const oter = (id) => op('voyages', 'readwrite', (s) => s.delete(id));
 export const fichier = (id) => op('fichiers', 'readonly', (s) => s.get(id));
 export const garderFichier = (f) => op('fichiers', 'readwrite', (s) => s.put(f));
-/* Au démarrage : efface les billets qui n'appartiennent plus à aucune étape. */
+/* Au démarrage : efface les billets qui n'appartiennent plus à aucune étape. Ceux de moins d'un jour restent : une saisie peut être ouverte dans une autre fenêtre. */
 export async function menage(V) {
   const u = new Set(V.flatMap((v) => v.etapes.flatMap((e) => e.pj))), k = await op('fichiers', 'readonly', (s) => s.getAllKeys());
-  for (const id of k) if (!u.has(id)) await op('fichiers', 'readwrite', (s) => s.delete(id));
+  const recent = (id) => Date.now() - parseInt(id.slice(9), 36) < 864e5;
+  for (const id of k) if (!u.has(id) && !recent(id)) await op('fichiers', 'readwrite', (s) => s.delete(id));
 }
