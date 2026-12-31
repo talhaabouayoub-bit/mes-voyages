@@ -1,4 +1,4 @@
-import * as C from './coeur.js'; import * as S from './stock.js'; import { LIEUX, VILLES, MOTS, LISTES } from './lieux.js';
+import * as C from './coeur.js'; import * as S from './stock.js'; import { LIEUX, VILLES, MOTS, LISTES } from './lieux.js'; import * as P from './propositions.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app'), barre = $('#barre'), F = $('#feuille');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = {
@@ -43,11 +43,11 @@ if (canal) canal.onmessage = () => relire().catch(rate);
 /* Le message « Annuler » vit dans la feuille quand elle est ouverte : le sortir avant de la vider. */
 function remplir(html) { if (!html && attente) setTimeout(reprendre, 300); const b = $('#bulle'); document.body.append(b); F.innerHTML = html; if (html && b.className) F.append(b); }
 let auRetour = null, attente = null, avaler = false; /* image ouverte depuis une saisie ; lien reçu pendant une saisie ; retour à ignorer */
-function ouvrir(html, classe = '') { sale = false; auRetour = null; F.className = classe; remplir(html); if (!F.open) { F.showModal(); history.pushState({ f: 1 }, ''); } F.scrollTop = 0; }
+function ouvrir(html, classe = '') { prop = null; sale = false; auRetour = null; F.className = classe; remplir(html); if (!F.open) { F.showModal(); history.pushState({ f: 1 }, ''); } F.scrollTop = 0; }
 const fermer = () => { if (F.open) history.back(); };
 function fini() { sale = false; fermer(); rendre(); }
 F.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
-F.addEventListener('input', () => { if ($('form[data-saisie]', F)) sale = true; const z = $('.err', F); if (z) z.hidden = true; quandPartir(); });
+F.addEventListener('input', (ev) => { if (ev.target.getAttribute('role') === 'combobox') { oublierChoix(ev.target); proposer(ev.target); } if ($('form[data-saisie]', F)) sale = true; const z = $('.err', F); if (z) z.hidden = true; quandPartir(); });
 addEventListener('popstate', () => {
   if (avaler) { avaler = false; return; }
   if (location.hash.startsWith('#v=')) return recevoirLien();
@@ -89,7 +89,7 @@ function accueil() {
       : `<b>Installer l'appli sur votre téléphone</b><br>${invite ? "Elle s'ouvrira depuis une icône, comme les autres." : "Ouvrez le menu du navigateur (⋮ ou ☰), puis touchez « Installer l'application » ou « Ajouter à l'écran d'accueil »."} Vous pouvez aussi l'utiliser ici, sans l'installer.${invite ? `<div class="acts"><button class="act fort" data-do="installer">${ic('recevoir')}Installer</button></div>` : ''}`}</div></div>`);
 }
 const puce = (e) => e.etat ? `<span class="puce ${e.etat}">${C.ETATS[e.etat]}</span>` : '';
-const ouAller = (e, fin) => { const s = C.TYPES[e.type].sens; if (e.gps && !fin) return `ll=${encodeURIComponent(e.gps)}`; const q = !s ? e.adresse || (e.type === 'miqat' ? '' : e.nom) : ['taxi', 'voiture'].includes(e.type) || fin ? e.a : e.de; return q ? 'q=' + encodeURIComponent(q) : ''; };
+const ouAller = (e, fin) => { const s = C.TYPES[e.type].sens; if (e.gps && !fin) return `ll=${encodeURIComponent(e.gps)}`; let q = !s ? e.adresse || (e.type === 'miqat' ? '' : e.nom) : ['taxi', 'voiture'].includes(e.type) || fin ? e.a : e.de; if (q && e.type === 'avion' && !/a[ée]roport/i.test(q)) q = 'Aéroport ' + q; return q ? 'q=' + encodeURIComponent(q) : ''; };
 function boutons(e, o = {}) {
   let s = ''; const g = o.fin && !C.TYPES[e.type].sens ? '' : ouAller(e, o.fin), t = (e.tel || '').replace(/[^\d+]/g, '');
   if (e.pj.length && !o.billets) s += `<button class="act fort" data-billet="${h(e.id)}">${ic('billet')}Billet</button>`;
@@ -154,9 +154,9 @@ function options(z) {
 }
 let E = null; /* étape en cours de saisie */
 function feuilleEtape(e, neuf) {
-  E = structuredClone(e); E.neuf = !!neuf; E.saisie ??= { jd: e.jd }; const t = C.TYPES[e.type], L = t.champs, txt = (k) => {
+  E = structuredClone(e); E.neuf = !!neuf; E.saisie ??= { jd: e.jd, choix: Object.fromEntries(['de', 'a'].filter((k) => /\([A-Z]{3}\)$/.test(e[k] || '')).map((k) => [k, e[k]])) }; const t = C.TYPES[e.type], L = t.champs, ex = (k) => (P.EXEMPLES[e.type]?.[k] ? ` placeholder="Ex. ${h(P.EXEMPLES[e.type][k])}"` : ''), txt = (k) => {
     if (e.type === 'miqat' && k === 'nom') return `<label class="ch">Miqat<select name="nom"><option value="">Choisir</option>${LIEUX.filter((l) => l.v === 'miqat').map((l) => `<option${l.nom === e.nom ? ' selected' : ''}>${h(l.nom)}</option>`).join('')}</select></label>`;
-    return `<label class="ch">${h(L[k])}${k === 'acces' ? `<textarea name="acces" maxlength="2000">${h(e.acces)}</textarea>` : `<input name="${k}" maxlength="300" value="${h(e[k])}" autocomplete="off"${k === 'tel' ? ' type="tel" inputmode="tel"' : ''}${k === 'nom' && e.type === 'visite' ? ' list="lieux"' : ''}>`}</label>`;
+    return `<label class="ch">${h(L[k])}${k === 'acces' ? `<textarea name="acces" maxlength="2000"${ex(k)}>${h(e.acces)}</textarea>` : `<input name="${k}" maxlength="300" value="${h(e[k])}" autocomplete="off"${ex(k)}${k === 'tel' ? ' type="tel" inputmode="tel"' : ''}${P.sources(e.type, k) ? ' role="combobox" aria-autocomplete="list" aria-expanded="false" autocorrect="off" spellcheck="false"' : ''}>`}</label>`;
   }, quand = (s, tj, th, tz) => `<div class="bloc"><div class="deux"><label class="ch">${tj}<input type="date" name="j${s}" value="${h(e['j' + s])}"></label><label class="ch">${th}<input type="time" name="h${s}" value="${h(e['h' + s])}"></label></div><label class="ch">${tz}<select name="z${s}">${options(e['z' + s])}</select></label></div>`;
   const haut = ['num', 'nom', 'de', 'a'].filter((k) => L[k]), bas = Object.keys(L).filter((k) => !haut.includes(k));
   ouvrir(`<form class="f" data-form="etape" data-saisie>${tete((neuf ? '' : 'Modifier : ') + t.nom)}
@@ -165,13 +165,42 @@ function feuilleEtape(e, neuf) {
     ${e.type in C.AVANCE ? `<div class="bloc"><div class="moitie"><label class="ch">Sur place avant<select name="av">${[...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 210, 240, e.av ?? C.AVANCE[e.type]])].sort((a, b) => a - b).map((x) => `<option value="${x}"${x === (e.av ?? C.AVANCE[e.type]) ? ' selected' : ''}>${x ? C.duree(x) : 'Aucune avance'}</option>`).join('')}</select></label><label class="ch">Route, en minutes<input name="rt" type="number" inputmode="numeric" min="0" max="1440" step="1" value="${e.rt ?? ''}" placeholder="Ex. 30"></label></div><p class="note" id="partir"></p></div>` : ''}
     ${t.sens ? quand('f', 'Arrivée le', 'Heure', "Pays d'arrivée") : t.nuit ? `<div class="bloc"><div class="deux"><label class="ch">Départ le<input type="date" name="jf" value="${h(e.jf)}"></label><label class="ch">Heure<input type="time" name="hf" value="${h(e.hf)}"></label></div></div>` : ''}
     <fieldset class="radios"><legend class="etat"><b>Où en est la réservation ?</b></legend>${[['', 'Sans objet'], ...Object.entries(C.ETATS)].map(([k, n]) => `<label><input type="radio" name="etat" value="${k}"${k === e.etat ? ' checked' : ''}><span>${n}</span></label>`).join('')}</fieldset>
-    ${bas.map(txt).join('')}<label class="ch">Note<textarea name="note" maxlength="2000">${h(e.note)}</textarea></label>
+    ${bas.map(txt).join('')}<label class="ch">Note<textarea name="note" maxlength="2000" placeholder="${P.EXEMPLE_NOTE}">${h(e.note)}</textarea></label>
     <h2>Billets et QR codes</h2><p class="note">Une capture d'écran bien cadrée sur le QR code se scanne mieux qu'une photo du billet entier.</p><div id="pjs">${pjs(E, 1)}</div>
     <div class="acts"><label class="act">${ic('photo')}Photo ou capture<input type="file" accept="image/*" multiple hidden data-fichier></label><label class="act">${ic('pdf')}PDF<input type="file" accept="application/pdf" multiple hidden data-fichier></label></div>
     ${neuf ? '' : `<div class="pile"><button type="button" class="act plein" data-do="copieetape">Dupliquer</button><button type="button" class="act danger plein" data-do="supetape">Supprimer cette étape</button></div>`}
-    <datalist id="lieux">${LIEUX.filter((l) => l.v !== 'miqat').map((l) => `<option value="${h(l.nom)}">`).join('')}</datalist>
     <div class="bas"><div class="err" hidden></div><button class="act fort plein">Enregistrer</button></div></form>`); vignettes(F); quandPartir();
+  P.charger().then(() => { const a = document.activeElement; if (a?.getAttribute('role') === 'combobox') proposer(a); }).catch(console.warn);
 }
+/* ---------- Propositions pendant la frappe ---------- */
+let prop = null; /* { i : case, L : fiches, n : choisie au clavier } */
+function fermerProp() { if (!prop) return; $('#prop', F)?.remove(); prop.i.setAttribute('aria-expanded', 'false'); prop.i.removeAttribute('aria-activedescendant'); prop = null; }
+function proposer(i) {
+  const L = P.chercher(P.sources(E.type, i.name), i.value).filter((x) => P.texte(x, E.type).trim() !== i.value.trim()); if (!L.length) return fermerProp();
+  const neuf = prop?.i !== i; if (neuf) { fermerProp(); i.closest('.ch').insertAdjacentHTML('afterend', '<div id="prop" role="listbox" aria-label="Propositions"></div>'); i.setAttribute('aria-controls', 'prop'); i.setAttribute('aria-expanded', 'true'); }
+  prop = { i, L, n: -1 }; i.removeAttribute('aria-activedescendant'); $('#prop', F).innerHTML = L.map((x, n) => `<button type="button" role="option" id="prop${n}" tabindex="-1" aria-selected="false" data-prop="${n}"><b>${h(P.texte(x, E.type).trim())}</b><small>${h(x.s)}</small></button>`).join('');
+  if (neuf) i.closest('.ch').scrollIntoView({ block: 'start' }); /* la case en haut : la liste reste au-dessus du clavier */
+}
+const zoneDe = (k) => (k === 'a' ? 'zf' : 'zd');
+function mettreZone(f, k, z) { const s = f.elements[k]; if (!s) return; if (![...s.options].some((o) => o.value === z)) s.add(new Option(z ? C.nomPays(z) : 'Choisir', z), 0); s.value = z; }
+/* Choisir un lieu règle aussi son pays, donc la bonne heure. */
+function choisir(n) {
+  const { i, L } = prop, x = L[n], t = P.texte(x, E.type), f = i.form, k = zoneDe(i.name); i.value = t; fermerProp(); sale = true; const e = $('.err', F); if (e) e.hidden = true; i.focus({ preventScroll: true });
+  if (x.z && f.elements[k]) { mettreZone(f, k, x.z); E.saisie[k] = false; (E.saisie.choix ??= {})[i.name] = t; if (k === 'zd') proposerPays(f); bulle(`Pays ${i.name === 'a' ? "d'arrivée" : i.name === 'de' ? 'de départ' : 'du lieu'} : ${x.p}`); }
+  quandPartir();
+}
+/* Le lieu choisi est remplacé à la main : son pays ne vaut plus. */
+function oublierChoix(i) {
+  const c = E?.saisie?.choix; if (!c?.[i.name] || c[i.name] === i.value) return; delete c[i.name]; const k = zoneDe(i.name);
+  if (E.type === 'avion' && k === 'zf') mettreZone(i.form, k, ''); else { E.saisie[k] = true; proposerPays(i.form); }
+}
+F.addEventListener('mousedown', (ev) => { if (ev.target.closest('#prop')) ev.preventDefault(); });
+F.addEventListener('focusin', (ev) => { if (prop && ev.target !== prop.i && !ev.target.closest('#prop')) fermerProp(); });
+F.addEventListener('keydown', (ev) => {
+  if (!prop || ev.target !== prop.i || ev.isComposing) return; const N = prop.L.length, d = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+  if (d) { ev.preventDefault(); prop.n = (prop.n + d + (prop.n < 0 && d < 0 ? 1 : 0) + N) % N; $$('[data-prop]', F).forEach((b, n) => b.setAttribute('aria-selected', n === prop.n)); prop.i.setAttribute('aria-activedescendant', 'prop' + prop.n); }
+  else if (ev.key === 'Enter') { ev.preventDefault(); if (prop.n < 0) fermerProp(); else choisir(prop.n); } else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fermerProp(); }
+});
 function quandPartir() {
   const z = $('#partir', F), f = $('form', F); if (!z) return; const g = (k) => f.elements[k].value, rt = g('rt') === '' ? undefined : Math.round(+g('rt')), d = C.depart({ type: E.type, jd: g('jd'), hd: g('hd'), zd: g('zd'), av: +g('av'), rt }), t = d && C.surPlace(d.partir ?? d.la, g('zd'));
   z.innerHTML = !d ? "Mettez la date et l'heure de départ : l'appli dira quand partir de la maison ou de l'hôtel." : d.partir ? `<b>Partir à ${t.heure}</b>, ${h(jourTxt(t.jour))}. Prévoyez large : les bouchons ne sont pas comptés.` : `Être sur place à ${t.heure}. Ajoutez le temps de route, avec les bagages, pour savoir quand partir.`;
@@ -184,8 +213,8 @@ function neuve(type, plus = {}) {
 /* `saisie` ne vit que pendant la saisie : pays encore proposés par l'appli (zd, zf), dernière date de départ (jd), arrivée choisie à la main (jf).
    Le pays suit la date et l'heure tant que la personne ne l'a pas choisi. Celui d'arrivée suit le départ, sauf en avion, où il faut le choisir. */
 function proposerPays(f) {
-  const s = E?.saisie; if (!s || !f.elements.zd) return; const z = s.zd ? C.zoneLe(v, f.elements.jd.value, f.elements.hd.value) : f.elements.zd.value;
-  for (const k of ['zd', 'zf']) if (s[k] && f.elements[k]) { if (![...f.elements[k].options].some((o) => o.value === z)) f.elements[k].add(new Option(C.nomPays(z), z)); f.elements[k].value = z; } quandPartir();
+  const s = E?.saisie; if (!s || !f.elements.zd) return; const z = s.zd ? C.zoneLe({ etapes: v.etapes.filter((e) => e.id !== E.id) }, f.elements.jd.value, f.elements.hd.value) : f.elements.zd.value;
+  for (const k of ['zd', 'zf']) if (s[k]) mettreZone(f, k, z); quandPartir();
 }
 function lire(form) {
   const d = new FormData(form); for (const k of [...Object.keys(C.TYPES[E.type].champs), 'note', 'jd', 'hd', 'zd', 'jf', 'hf', 'zf', 'etat']) if (d.has(k)) E[k] = d.get(k).trim();
@@ -330,6 +359,7 @@ const FAIRE = {
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   Promise.resolve().then(() => {
+    if (prop && !b.closest('#prop')) fermerProp(); if (d.prop) return choisir(+d.prop);
     if (d.abime) { const x = abimes.find((y) => String(y.id) === d.id); return x && ABIME[d.abime](x); }
     if (d.do) return FAIRE[d.do](); if (d.voyage) return entrer(d.voyage);
     if (d.onglet) { onglet = d.onglet; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }

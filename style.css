@@ -19,6 +19,9 @@ small,.note{color:var(--gris);font-size:15px}.note{white-space:pre-line;margin-t
 .heros>*{position:relative}.heros .sur{color:#f1d39b;font-weight:600}.cpt{font-size:22px;margin:2px 0 18px}.cpt b{font:600 60px/1 ui-serif,"New York",Georgia,serif;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 .souche{background:var(--carte);color:var(--txt);margin:0 -20px;padding:22px 20px 20px;position:relative}.souche:before{content:"";position:absolute;left:18px;right:18px;top:0;border-top:2px dashed var(--trait)}.souche:after{content:"";position:absolute;inset:-11px auto auto -11px;width:22px;height:22px;border-radius:50%;background:var(--fond);box-shadow:calc(min(100vw - 32px,568px)) 0 0 var(--fond)}
 .hh{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}.hh small{font-weight:400}.puce{font-size:13px;font-weight:600;border-radius:8px;padding:3px 9px}.puce.reserve,.puce.paye{background:var(--okp);color:var(--ok)}.puce.reserver{background:var(--rpale);color:var(--rouge)}
+/* Exemples en gris et propositions */
+.f ::placeholder{color:var(--gris);opacity:.85}.ch{scroll-margin-top:calc(env(safe-area-inset-top) + 10px)}
+.f:has(#prop) .bas{position:static}#prop{display:grid;margin-top:6px;border:1px solid var(--trait);border-radius:13px;background:var(--carte);overflow:hidden;box-shadow:0 6px 18px #0002}#prop button{padding:9px 13px;min-height:52px}#prop button+button{border-top:1px solid var(--trait)}#prop b,#prop small{display:block;line-height:1.3}#prop small{font-size:14px}#prop [aria-selected=true],#prop button:active{background:var(--pale)}
 /* Lu par VoiceOver, pas affiché */
 .lu{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 /* Programme */
