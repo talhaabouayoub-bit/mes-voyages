@@ -10,7 +10,7 @@ const T = {
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${T[n]}</svg>`;
 const ETOILE = '<path d="M50 6 63 19H81V37L94 50 81 63V81H63L50 94 37 81H19V63L6 50 19 37V19H37ZM50 22 58 31H69V42L78 50 69 58V69H58L50 78 42 69H31V58L22 50 31 42V31H42Z"/><circle cx="50" cy="50" r="13"/>', ARCS = '<circle cx="50" cy="50" r="14"/><circle cx="50" cy="50" r="27"/><circle cx="50" cy="50" r="40"/><path d="M4 74Q50 14 96 58"/>';
 const deco = (v) => `<svg class="deco" viewBox="0 0 100 100" aria-hidden="true">${v.genre === 'omra' ? ETOILE : ARCS}</svg>`;
-let V = [], v = null, onglet = 'now', ville = 'mekkah', sale = false;
+let V = [], abimes = [], v = null, onglet = 'now', ville = 'mekkah', sale = false;
 const installee = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone === true, iphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const jourTxt = (j, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('fr', { timeZone: 'UTC', ...o }).format(new Date(j + 'T00:00Z')), maj1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const plage = (x) => { const d = C.dates(x), o = { day: 'numeric', month: 'long', year: 'numeric' }; return !d ? 'Dates à remplir' : d[0] === d[1] ? jourTxt(d[0], o) : `${jourTxt(d[0], { day: 'numeric', month: d[0].slice(0, 7) === d[1].slice(0, 7) ? undefined : 'long', year: d[0].slice(0, 4) === d[1].slice(0, 4) ? undefined : 'numeric' })} → ${jourTxt(d[1], o)}`; };
@@ -31,7 +31,12 @@ const changer = async (id, f, date = true) => ranger(await S.changer(id, (y) => 
 const CLE = 'mes-voyages-a-effacer', aEffacer = () => { try { const L = JSON.parse(localStorage.getItem(CLE)); return Array.isArray(L) ? L : []; } catch { return []; } };
 async function effacer() { const L = aEffacer(); if (!L.length) return; await S.oterFichiers(L); localStorage.setItem(CLE, JSON.stringify(aEffacer().filter((x) => !L.includes(x)))); }
 function jeter(ids) { if (!ids.length) return; localStorage.setItem(CLE, JSON.stringify([...aEffacer(), ...ids])); setTimeout(() => effacer().catch(console.error), 9000); }
-async function relire() { V = await S.tous(); if (v) { const x = V.find((y) => y.id === v.id); if (x || !F.open) v = x || null; } if (!F.open && !$('input:focus')) rafraichir(); }
+/* Un voyage qui ne s'affiche pas est mis de côté : les autres restent utilisables, et rien n'est effacé. */
+function trier(L) {
+  const g = [v, onglet], bon = (x) => { try { if (typeof x.id !== 'string' || !Array.isArray(x.liste) || x.etapes.some((e) => !Array.isArray(e.pj))) return false; v = x; plage(x); C.situer(x, Date.now()); C.alertes(x, 0); for (onglet of ['now', 'prog', 'billets', 'lieux', 'faire']) voyage(); return true; } catch (e) { console.warn('Voyage abîmé', e); return false; } };
+  V = []; abimes = []; for (const x of L) (bon(x) ? V : abimes).push(x); [v, onglet] = g;
+}
+async function relire() { trier(await S.tous()); if (v) { const x = V.find((y) => y.id === v.id); if (x || !F.open) v = x || null; } if (!F.open && !$('input:focus')) rafraichir(); }
 if (canal) canal.onmessage = () => relire().catch(rate);
 
 /* ---------- Navigation : le bouton « retour » d'Android ferme la feuille, puis le voyage ---------- */
@@ -73,7 +78,8 @@ function accueil() {
   const now = Date.now(), L = V.map((x) => ({ x, s: C.situer(x, now) })).sort((a, b) => a.s.fini - b.s.fini || (a.s.M[0]?.t || 9e15) - (b.s.M[0]?.t || 9e15));
   const quand = ({ s }) => { if (!s.M.length) return 'À remplir'; if (s.fini) return 'Terminé'; if (!s.avant) return 'En cours'; const r = C.reste(s.suivant.t - now); return `Dans ${r.n} ${r.u}`; };
   return `<header class="haut"><div class="grow"><h1>Mes Voyages</h1></div><button class="rond" data-do="outils" aria-label="Sauvegarde et aide">${ic('points')}</button></header>`
-    + (L.length ? L.map((l) => `<button class="couv t-${l.x.teinte}" data-voyage="${h(l.x.id)}">${deco(l.x)}<span class="quand">${quand(l)}</span><h2>${h(l.x.nom)}</h2><p>${h(plage(l.x))}</p></button>`).join('') : `<div class="carte vide">${ic('avion')}<h2>Votre premier voyage</h2><p>Ajoutez vos trajets, vos logements et vos billets au fur et à mesure. Tout reste lisible sans réseau.</p></div>`)
+    + (L.length ? L.map((l) => `<button class="couv t-${l.x.teinte}" data-voyage="${h(l.x.id)}">${deco(l.x)}<span class="quand">${quand(l)}</span><h2>${h(l.x.nom)}</h2><p>${h(plage(l.x))}</p></button>`).join('') : abimes.length ? '' : `<div class="carte vide">${ic('avion')}<h2>Votre premier voyage</h2><p>Ajoutez vos trajets, vos logements et vos billets au fur et à mesure. Tout reste lisible sans réseau.</p></div>`)
+    + abimes.map((x) => { const b = (k, t, c = '') => `<button class="act ${c}" data-abime="${k}" data-id="${h(x.id)}">${t}</button>`; return `<div class="carte abime"><h3>« ${h(nomDe(x))} » ne peut pas s'afficher</h3><p class="note">Ses données sont abîmées, mais toujours dans ce téléphone. Gardez d'abord une copie, puis réparez-le.</p><div class="acts">${b('copie', 'Garder une copie', 'fort')}${b('reparer', 'Réparer')}${b('supprimer', 'Supprimer', 'danger')}</div></div>`; }).join('')
     + (aSauver(L) ? `<div class="info">${ic('info')}<div><b>Pensez à sauvegarder</b><br>Vos voyages sont seulement dans ce téléphone, ${localStorage.getItem('mes-voyages-sauve') ? 'et ils ont changé depuis votre dernière sauvegarde' : 'sans aucune copie'}.<div class="acts"><button class="act fort" data-do="outils">Sauvegarder</button></div></div></div>` : '')
     + `<div class="pile"><button class="act fort plein" data-do="nouveau">${ic('plus')}Nouveau voyage</button><button class="act plein" data-do="recevoir">${ic('recevoir')}Ouvrir un voyage reçu</button></div>`
     + (installee() ? '' : `<div class="info">${ic('info')}<div><b>À installer avant de commencer</b><br>${iphone ? "Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». Créez ensuite vos voyages depuis l'icône : sur iPhone, l'icône et Safari ne partagent pas leurs données." : "Dans le menu du navigateur : « Installer l'application » ou « Ajouter à l'écran d'accueil »."}</div></div>`);
@@ -223,8 +229,17 @@ async function ajouterFichiers(L, cible) {
 
 /* ---------- Partage et sauvegarde ---------- */
 const b64 = (buf) => new Promise((r) => { const l = new FileReader(); l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(new Blob([buf])); });
+const nomDe = (x) => (typeof x.nom === 'string' && x.nom) || 'Voyage sans nom';
+const ABIME = {
+  copie: async (x) => envoyerFichier(await paquet([x], 'Copie ' + nomDe(x), true)),
+  reparer: async (x) => {
+    const { v: r, perdues: n } = C.reparer(x); if (!confirm(`Réparer « ${nomDe(x)} » ?\n${r.etapes.length} étape${r.etapes.length > 1 ? 's' : ''} lisible${r.etapes.length > 1 ? 's' : ''} gardée${r.etapes.length > 1 ? 's' : ''}, ${n} illisible${n > 1 ? 's' : ''} retirée${n > 1 ? 's' : ''}. Gardez une copie avant.`)) return;
+    await garder(r); if (r.id !== x.id) await S.oter(x.id); await relire(); bulle('Voyage réparé');
+  },
+  supprimer: async (x) => { if (!confirm(`Supprimer « ${nomDe(x)} » et ses billets de ce téléphone ?`)) return; await S.oter(x.id); jeter(C.billets(x)); canal?.postMessage(1); await relire(); bulle('Voyage supprimé', { t: 'Annuler', f: () => S.garder(x).then(relire).catch(rate) }); },
+};
 async function paquet(L, nom, sauvegarde = false) {
-  const fichiers = []; for (const x of L) for (const e of x.etapes || []) for (const id of e?.pj || []) { const f = await S.fichier(id); if (f) fichiers.push({ id, nom: f.nom, type: f.type, b: await b64(f.buf) }); }
+  const fichiers = []; for (const x of L) for (const id of C.billets(x)) { const f = await S.fichier(id); if (f) fichiers.push({ id, nom: f.nom, type: f.type, b: await b64(f.buf) }); }
   return new File([JSON.stringify({ app: 'mes-voyages', v: 1, sauvegarde, voyages: L, fichiers })], nom.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60) + '.txt', { type: 'text/plain' });
 }
 function telecharger(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
@@ -259,7 +274,7 @@ function feuilleOutils() {
   ouvrir(`<div class="f">${tete('Sauvegarde et aide')}<div class="carte"><h3>Sauvegarder tous mes voyages</h3><p class="note">Vos voyages sont seulement dans ce téléphone. S'il est perdu, ou si les données du navigateur sont effacées, ils le sont aussi. Gardez une copie, avec les billets, dans Fichiers, Drive ou un message à vous-même.\n${d ? 'Dernière sauvegarde : ' + new Date(d).toLocaleDateString('fr') : 'Aucune sauvegarde pour le moment.'}</p><div class="acts"><button class="act fort" data-do="sauver" disabled>${ic('envoi')}Sauvegarder</button><button class="act" data-do="recevoir">Restaurer</button></div></div>
     <div class="carte"><h3>Faire connaître l'appli</h3><p class="note">Le lien de l'appli vide, sans vos voyages. iPhone et Android.</p><div class="acts"><button class="act" data-do="envappli">${ic('envoi')}Envoyer l'appli</button></div></div>
     <div class="carte"><h3>Bon à savoir</h3><p class="note">L'appli ne sonne pas elle-même : dans Programme, « Alertes de départ » met vos départs dans le calendrier du téléphone. Pour un vol, réglez aussi un vrai réveil.\nElle fonctionne sans réseau, sauf « Y aller », qui ouvre Waze.\nLes heures sont celles du pays choisi dans chaque étape.</p></div></div>`);
-  if (V.length) paquet(V, 'Sauvegarde Mes Voyages ' + new Date().toISOString().slice(0, 10), true).then((f) => { pret.sauve = f; const b = $('[data-do=sauver]', F); if (b) b.disabled = false; }).catch(rate);
+  if (V.length + abimes.length) paquet([...V, ...abimes], 'Sauvegarde Mes Voyages ' + new Date().toISOString().slice(0, 10), true).then((f) => { pret.sauve = f; const b = $('[data-do=sauver]', F); if (b) b.disabled = false; }).catch(rate);
 }
 const feuilleRecevoir = () => ouvrir(`<form class="f" data-form="recevoir">${tete('Ouvrir un voyage reçu')}<label class="ch">Collez le lien reçu<textarea name="lien" placeholder="https://…"></textarea></label><button class="act fort plein">Ouvrir le lien</button><div class="err" hidden></div><h2>Ou un fichier</h2><p class="note">Un voyage envoyé en fichier, ou votre sauvegarde.</p><div class="acts"><label class="act">${ic('recevoir')}Choisir le fichier<input type="file" hidden data-paquet></label></div></form>`);
 let recu = null;
@@ -272,6 +287,7 @@ function apercu(L, fichiers = [], sauvegarde = false) {
 }
 async function accepter(deux) {
   for (const x of recu.L) {
+    if (abimes.some((y) => y.id === x.id)) x.id = C.nouvelId(); /* ne jamais écraser un voyage abîmé pas encore réparé */
     const map = new Map(); for (const f of recu.fichiers) if (x.etapes.some((e) => e.pj.includes(f.id))) { const id = deux ? C.nouvelId() : f.id; await S.garderFichier({ ...f, id }); map.set(f.id, id); }
     x.etapes.forEach((e) => { e.pj = e.pj.filter((i) => map.has(i)).map((i) => map.get(i)); });
     const m = V.find((y) => y.id === x.id), r = x; if (m && deux) { r.id = C.nouvelId(); r.nom = (r.nom + ' (reçu)').slice(0, 80); } else if (!m && !recu.sauvegarde) C.marquerRecu(r);
@@ -290,7 +306,8 @@ async function recevoirFichier(f) {
   if (f.size > 4e8) throw Error('Fichier trop gros.'); const t = await f.text(); let o; try { o = JSON.parse(t); } catch { if (t.includes('#v=')) return apercu([await C.depuisTexte(t)]); throw Error("Ce fichier ne vient pas de l'appli Mes Voyages."); }
   if (o?.app !== 'mes-voyages' || !Array.isArray(o.voyages) || !o.voyages.length) throw Error("Ce fichier ne vient pas de l'appli Mes Voyages.");
   const fi = (Array.isArray(o.fichiers) ? o.fichiers : []).filter((x) => /^[\w-]{4,40}$/.test(x?.id || '') && ['image/png', 'image/jpeg', 'application/pdf'].includes(x.type) && typeof x.b === 'string').map((x) => ({ id: x.id, nom: String(x.nom || 'Billet').slice(0, 120), type: x.type, buf: Uint8Array.from(atob(x.b), (c) => c.charCodeAt(0)).buffer }));
-  apercu(o.voyages.map(C.nettoyer), fi, o.sauvegarde === true || o.voyages.length > 1);
+  const lus = o.voyages.filter((x) => x && typeof x === 'object').map(C.reparer), n = lus.reduce((a, x) => a + x.perdues, 0); if (!lus.length) throw Error("Ce fichier ne contient aucun voyage lisible.");
+  apercu(lus.map((x) => x.v), fi, o.sauvegarde === true || o.voyages.length > 1); if (n) bulle(`${n} étape${n > 1 ? 's' : ''} illisible${n > 1 ? 's' : ''} dans ce fichier : non reprise${n > 1 ? 's' : ''}.`);
 }
 
 /* ---------- Actions ---------- */
@@ -302,12 +319,13 @@ const FAIRE = {
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
   supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); jeter(x.etapes.flatMap((e) => e.pj)); canal?.postMessage(1); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
   supetape: async () => { const id = v.id, e = v.etapes.find((y) => y.id === E.id); await changer(id, (y) => { y.etapes = y.etapes.filter((z) => z.id !== e.id); }); jeter(e.pj); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => changer(id, (y) => { y.etapes.push(e); }).then(rendre).catch(rate) }); },
-  secours: async () => envoyerFichier(await paquet(V, 'Secours Mes Voyages', true)),
+  secours: async () => envoyerFichier(await paquet([...V, ...abimes], 'Secours Mes Voyages', true)),
   copieetape: () => { if (sale) { const z = $('.err', F); z.textContent = "Enregistrez d'abord vos changements, puis dupliquez."; z.hidden = false; return; } lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.saisie; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
 };
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   Promise.resolve().then(() => {
+    if (d.abime) { const x = abimes.find((y) => String(y.id) === d.id); return x && ABIME[d.abime](x); }
     if (d.do) return FAIRE[d.do](); if (d.voyage) return entrer(d.voyage);
     if (d.onglet) { onglet = d.onglet; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }
     if (d.type) feuilleEtape(neuve(d.type), true); if (d.etape) feuilleEtape(v.etapes.find((e) => e.id === d.etape));
@@ -350,10 +368,10 @@ setInterval(() => { if (!document.hidden && !F.open && (!v || onglet === 'now'))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) relire().catch(console.error); });
 
 try {
-  V = await S.tous(); effacer().then(() => S.menage(V)).catch(console.error); history.replaceState({}, '', location.href);
+  trier(await S.tous()); effacer().then(() => S.menage()).catch(console.error); history.replaceState({}, '', location.href);
   const en = V.filter((x) => { const s = C.situer(x, Date.now()); return s.M.length && !s.avant && !s.fini; }); if (en.length === 1 && !location.hash) entrer(en[0].id); else rendre();
   if (location.hash.startsWith('#v=')) recevoirLien();
-} catch (e) { console.error(e); barre.hidden = true; app.innerHTML = V.length ? `<div class="carte vide">${ic('info')}<h2>Un voyage ne peut pas s'afficher</h2><p>Vos voyages sont toujours dans ce téléphone. Enregistrez-en une copie avant toute autre chose, et n'effacez pas les données du navigateur.</p><p class="note">Détail : ${h(e?.message)}</p><button class="act fort" data-do="secours">${ic('envoi')}Enregistrer une copie</button></div>` : `<div class="carte vide">${ic('info')}<h2>L'appli ne peut pas enregistrer ici</h2><p>Quittez la navigation privée, ou ouvrez ce lien dans Safari ou Chrome.</p><p class="note">Détail : ${h(e?.message)}</p></div>`; }
+} catch (e) { console.error(e); barre.hidden = true; app.innerHTML = V.length + abimes.length ? `<div class="carte vide">${ic('info')}<h2>Un voyage ne peut pas s'afficher</h2><p>Vos voyages sont toujours dans ce téléphone. Enregistrez-en une copie avant toute autre chose, et n'effacez pas les données du navigateur.</p><p class="note">Détail : ${h(e?.message)}</p><button class="act fort" data-do="secours">${ic('envoi')}Enregistrer une copie</button></div>` : `<div class="carte vide">${ic('info')}<h2>L'appli ne peut pas enregistrer ici</h2><p>Quittez la navigation privée, ou ouvrez ce lien dans Safari ou Chrome.</p><p class="note">Détail : ${h(e?.message)}</p></div>`; }
 if ('serviceWorker' in navigator) {
   const avant = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (avant && !F.open) location.reload(); });

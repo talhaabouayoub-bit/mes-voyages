@@ -129,6 +129,11 @@ export function nettoyer(v) {
       o.pj = (Array.isArray(e.pj) ? e.pj : []).filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 20); return o; }),
     liste: (Array.isArray(v.liste) ? v.liste : []).slice(0, 200).filter((x) => x && x.t).map((x) => ({ id: idOk(x.id), t: tx(x.t, 200), fait: !!x.fait })) };
 }
+/* Voyage abîmé : garde tout ce qui est lisible. `perdues` = étapes illisibles, retirées. */
+export const billets = (v) => (Array.isArray(v?.etapes) ? v.etapes : []).flatMap((e) => (Array.isArray(e?.pj) ? e.pj : [])).filter((x) => typeof x === 'string');
+export function reparer(v) {
+  const L = Array.isArray(v?.etapes) ? v.etapes : [], n = nettoyer({ ...v, etapes: L }); return { v: n, perdues: L.length - n.etapes.length };
+}
 /* Copie à envoyer : jamais les cases cochées ; sans les numéros si « complet » est faux. */
 export function pourEnvoi(v, { numeros, billets }) {
   const c = structuredClone(v); c.masque = !numeros; delete c.recus; delete c.majRecue; c.liste.forEach((x) => { x.fait = false; });

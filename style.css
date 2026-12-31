@@ -8,7 +8,7 @@ h1{font:600 30px/1.12 ui-serif,"New York",Georgia,serif;letter-spacing:-.015em;t
 small,.note{color:var(--gris);font-size:15px}.note{white-space:pre-line;margin-top:5px}.ic{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
 #app{max-width:600px;margin:auto;padding:calc(env(safe-area-inset-top) + 18px) 16px calc(env(safe-area-inset-bottom) + 120px)}
 .haut{display:flex;align-items:center;gap:10px;margin-bottom:16px}.haut .grow{flex:1;min-width:0}.haut p{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rond{width:44px;height:44px;border-radius:50%;background:var(--carte);display:grid;place-items:center;flex:none}
-.carte{background:var(--carte);border-radius:20px;padding:16px}.carte+.carte,.info+.carte{margin-top:12px}
+.carte{background:var(--carte);border-radius:20px;padding:16px}.carte+.carte,.info+.carte,.couv+.carte{margin-top:12px}
 .act{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 16px;border-radius:13px;background:var(--pale);font-weight:600;font-size:16px}.act .ic{width:19px;height:19px}.fort{background:var(--act);color:var(--actt)}.plein{width:100%;min-height:52px}.danger{color:var(--rouge);background:var(--rpale)}.act:disabled{opacity:.5}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.pile{display:grid;gap:10px;margin-top:20px}
 /* Couvertures et bandeau : une teinte par voyage */

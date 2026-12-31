@@ -23,14 +23,15 @@ export async function changer(id, f) {
 export const oter = (id) => op('voyages', 'readwrite', (s) => s.delete(id));
 export const fichier = (id) => op('fichiers', 'readonly', (s) => s.get(id));
 export const garderFichier = (f) => op('fichiers', 'readwrite', (s) => s.put(f));
+/* Tout ce que les voyages citent, en texte : marche aussi pour un voyage abîmé, dont les billets ne doivent pas partir. */
+const cites = async () => JSON.stringify(await tous());
 /* Efface tout de suite ces billets, sauf si une étape s'en sert encore (suppression annulée, copie). */
 export async function oterFichiers(ids) {
-  const u = new Set((await tous()).flatMap((v) => v.etapes.flatMap((e) => e.pj)));
-  for (const id of ids) if (!u.has(id)) await op('fichiers', 'readwrite', (s) => s.delete(id));
+  const u = await cites(); for (const id of ids) if (!u.includes(`"${id}"`)) await op('fichiers', 'readwrite', (s) => s.delete(id));
 }
 /* Au démarrage : efface les billets qui n'appartiennent plus à aucune étape. Ceux de moins d'un jour restent : une saisie peut être ouverte dans une autre fenêtre. */
-export async function menage(V) {
-  const u = new Set(V.flatMap((v) => v.etapes.flatMap((e) => e.pj))), k = await op('fichiers', 'readonly', (s) => s.getAllKeys());
+export async function menage() {
+  const u = await cites(), k = await op('fichiers', 'readonly', (s) => s.getAllKeys());
   const recent = (id) => Date.now() - parseInt(id.slice(9), 36) < 864e5;
-  for (const id of k) if (!u.has(id) && !recent(id)) await op('fichiers', 'readwrite', (s) => s.delete(id));
+  for (const id of k) if (!u.includes(`"${id}"`) && !recent(id)) await op('fichiers', 'readwrite', (s) => s.delete(id));
 }
