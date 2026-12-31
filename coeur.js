@@ -61,7 +61,9 @@ export function moments(v) {
 }
 export function situer(v, now) {
   const M = moments(v), i = M.findIndex((m) => m.t > now);
-  return { M, suivant: i < 0 ? null : M[i], dernier: i < 0 ? M.at(-1) : M[i - 1], avant: i === 0, fini: M.length > 0 && i < 0, enRoute: i > 0 && M[i].quoi === 'fin' && !!TYPES[M[i].e.type].sens };
+  /* En route : un trajet commencé et pas fini, même si un miqat tombe pendant le vol. */
+  const enRoute = M.some((m) => m.quoi === 'fin' && TYPES[m.e.type].sens && m.t > now && instant(m.e.jd, m.e.hd, m.e.zd) <= now);
+  return { M, suivant: i < 0 ? null : M[i], dernier: i < 0 ? M.at(-1) : M[i - 1], avant: i === 0, fini: M.length > 0 && i < 0, enRoute };
 }
 export function reste(ms) {
   const m = Math.max(0, Math.ceil(ms / 60000)), j = Math.floor(m / 1440), h = Math.floor(m / 60);
@@ -89,6 +91,7 @@ const hr = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : '');
 export function nettoyer(v) {
   if (!v || typeof v !== 'object' || !Array.isArray(v.etapes)) throw Error("Ce n'est pas un voyage de l'appli.");
   return { id: idOk(v.id), nom: tx(v.nom, 80) || 'Voyage', genre: v.genre === 'omra' ? 'omra' : 'voyage', teinte: TEINTES.includes(v.teinte) ? v.teinte : 'nuit', maj: Number(v.maj) || Date.now(), masque: !!v.masque,
+    ...(Array.isArray(v.recus) ? { recus: v.recus.filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 1000) } : {}), ...(Number(v.majRecue) > 0 ? { majRecue: Number(v.majRecue) } : {}),
     etapes: v.etapes.slice(0, 300).filter((e) => e && TYPES[e.type] && Object.hasOwn(TYPES, e.type) && jr(e.jd)).map((e) => {
       const o = { id: idOk(e.id), type: e.type, jd: jr(e.jd), hd: hr(e.hd), zd: zoneOk(e.zd) ? e.zd : 'Europe/Paris', jf: jr(e.jf), hf: hr(e.hf), zf: zoneOk(e.zf) ? e.zf : zoneOk(e.zd) ? e.zd : 'Europe/Paris', etat: Object.hasOwn(ETATS, e.etat) ? e.etat : '', gps: /^-?\d{1,2}\.\d{1,7},-?\d{1,3}\.\d{1,7}$/.test(e.gps || '') ? e.gps : '' };
       for (const c of TEXTES) if (e[c]) o[c] = tx(e[c], c === 'note' || c === 'acces' ? 2000 : 300);
@@ -98,15 +101,31 @@ export function nettoyer(v) {
 }
 /* Copie à envoyer : jamais les cases cochées ; sans les numéros si « complet » est faux. */
 export function pourEnvoi(v, { numeros, billets }) {
-  const c = structuredClone(v); c.masque = !numeros; c.liste.forEach((x) => { x.fait = false; });
+  const c = structuredClone(v); c.masque = !numeros; delete c.recus; delete c.majRecue; c.liste.forEach((x) => { x.fait = false; });
   for (const e of c.etapes) { if (!billets) e.pj = []; if (!numeros) for (const p of PRIVES) delete e[p]; }
   return c;
 }
-/* Voyage reçu une 2e fois : on garde ses billets, ses cases cochées, et ses numéros si l'envoi n'en avait pas. */
-export function fusionner(mien, recu) {
+/* Ce qui vient d'un envoi : sert à distinguer « retiré par l'expéditeur » de « ajouté par moi ». Ne part jamais dans un envoi. */
+export function marquerRecu(r) { r.recus = [...r.etapes, ...r.liste].map((x) => x.id); r.majRecue = r.maj; r.masque = false; return r; }
+/* maj change aussi quand j'accepte un envoi : on compare donc à la date du dernier envoi accepté, s'il y en a un. */
+export const plusAncien = (mien, recu, sauvegarde) => recu.maj < ((!sauvegarde && mien.majRecue) || mien.maj);
+/* Étapes que l'expéditeur a retirées depuis son dernier envoi. Celles qui portent mes billets restent. */
+export function retirees(mien, recu, sauvegarde) {
+  if (sauvegarde || plusAncien(mien, recu)) return [];
+  const la = new Set(recu.etapes.map((e) => e.id)), venus = new Set(mien.recus || []);
+  return mien.etapes.filter((e) => !la.has(e.id) && venus.has(e.id) && !e.pj.length);
+}
+/* Voyage reçu une 2e fois : on garde ses étapes ajoutées, ses billets, ses cases cochées, et ses numéros là où l'envoi n'en a pas. */
+export function fusionner(mien, recu, sauvegarde = false) {
   const r = structuredClone(recu), vieux = new Map(mien.etapes.map((e) => [e.id, e])), f = new Map(mien.liste.map((x) => [x.id, x]));
-  for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])]; if (r.masque) for (const p of PRIVES) if (m[p]) e[p] = m[p]; }
-  r.liste.forEach((x) => { if (f.get(x.id)?.fait) x.fait = true; }); r.masque = false; return r;
+  const ancien = plusAncien(mien, recu, sauvegarde), otees = new Set(retirees(mien, recu, sauvegarde).map((e) => e.id)), venus = new Set(ancien || sauvegarde ? [] : mien.recus || []);
+  for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])]; for (const p of PRIVES) if (!e[p] && m[p]) e[p] = m[p]; }
+  r.liste.forEach((x) => { if (f.get(x.id)?.fait) x.fait = true; });
+  if (sauvegarde) { r.recus = mien.recus; r.majRecue = mien.majRecue; r.masque = false; }
+  else { marquerRecu(r); if (ancien) { r.recus = [...new Set([...(mien.recus || []), ...r.recus])]; r.majRecue = Math.max(r.maj, mien.majRecue || 0); } }
+  const E = new Set(r.etapes.map((e) => e.id)), T = new Set(r.liste.map((x) => x.id));
+  r.etapes.push(...structuredClone(mien.etapes.filter((e) => !E.has(e.id) && !otees.has(e.id)))); r.liste.push(...structuredClone(mien.liste.filter((x) => !T.has(x.id) && !venus.has(x.id))));
+  return r;
 }
 const b64u = (o) => { let s = ''; for (let i = 0; i < o.length; i += 8192) s += String.fromCharCode(...o.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 const deb64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -125,7 +144,7 @@ export async function depuisTexte(s) {
   if (!/^[zj][\w-]+$/.test(s) || s.length > 400000) throw Error("Ce n'est pas un lien de voyage, ou il a été coupé.");
   let v;
   try { let o = deb64u(s.slice(1)); if (s[0] === 'z') o = await passer(o, new DecompressionStream('deflate'), 2e6); v = JSON.parse(new TextDecoder().decode(o)); } catch { throw Error('Le lien est incomplet. Demandez-le à nouveau, ou demandez le fichier.'); }
-  const n = nettoyer(v); n.etapes.forEach((e) => { e.pj = []; }); return n;
+  const n = nettoyer(v); n.etapes.forEach((e) => { e.pj = []; }); delete n.recus; delete n.majRecue; return n;
 }
 
 /* ---------- Alertes de calendrier ---------- */

@@ -74,7 +74,7 @@ function vueNow() {
   const cl = `heros t-${v.teinte}`;
   if (!m) return `<section class="${cl}">${deco(v)}<p class="sur">${h(v.nom)}</p><h1>Voyage terminé</h1><p class="cpt">${v.genre === 'omra' ? "Qu'Allah accepte votre Omra." : 'Bon retour.'}</p></section>`;
   const r = C.reste(m.t - Date.now()), suite = s.M.slice(s.M.indexOf(m) + 1, s.M.indexOf(m) + 5), af = v.liste.filter((x) => !x.fait).length, fin = m.quoi === 'fin', pt = m.quoi === 'partir', dt = pt ? m.note : details(m.e);
-  return `<section class="${cl}">${deco(v)}<p class="sur">${pt ? 'Il faut partir dans' : s.avant ? 'Départ dans' : s.enRoute ? 'En route, arrivée dans' : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
+  return `<section class="${cl}">${deco(v)}<p class="sur">${pt ? 'Il faut partir dans' : s.avant ? 'Départ dans' : s.enRoute ? (fin && C.TYPES[m.e.type].sens ? 'En route, arrivée dans' : 'En route, prochaine étape dans') : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
     <div class="souche"><p class="hh">${h(heure(m))} <small>${h(maj1(jourTxt(m.jour)))}</small> ${fin ? '' : puce(m.e)}</p><h1>${h(m.titre)}</h1>${dt ? `<p class="note">${h(dt)}</p>` : ''}${pt ? '' : refs(m.e)}${boutons(m.e, { fin })}</div></section>
     ${af && s.avant ? `<div class="pile"><button class="act plein" data-onglet="faire">${ic('liste')}${af} chose${af > 1 ? 's' : ''} à préparer</button></div>` : ''}
     ${suite.length ? `<h2>Ensuite</h2><ol class="jour">${suite.map((x) => ligne(x, '')).join('')}</ol>` : ''}`;
@@ -190,9 +190,9 @@ async function ajouterFichiers(L) {
 
 /* ---------- Partage et sauvegarde ---------- */
 const b64 = (buf) => new Promise((r) => { const l = new FileReader(); l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(new Blob([buf])); });
-async function paquet(L, nom) {
+async function paquet(L, nom, sauvegarde = false) {
   const fichiers = []; for (const x of L) for (const e of x.etapes) for (const id of e.pj) { const f = await S.fichier(id); if (f) fichiers.push({ id, nom: f.nom, type: f.type, b: await b64(f.buf) }); }
-  return new File([JSON.stringify({ app: 'mes-voyages', v: 1, voyages: L, fichiers })], nom.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60) + '.txt', { type: 'text/plain' });
+  return new File([JSON.stringify({ app: 'mes-voyages', v: 1, sauvegarde, voyages: L, fichiers })], nom.replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60) + '.txt', { type: 'text/plain' });
 }
 function telecharger(f) { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
 async function envoyerFichier(f) { if (navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return true; } catch (e) { if (e.name === 'AbortError') return false; } } telecharger(f); return true; }
@@ -225,21 +225,22 @@ function feuilleOutils() {
   ouvrir(`<div class="f">${tete('Sauvegarde et aide')}<div class="carte"><h3>Sauvegarder tous mes voyages</h3><p class="note">Vos voyages sont seulement dans ce téléphone. S'il est perdu, ou si les données du navigateur sont effacées, ils le sont aussi. Gardez une copie, avec les billets, dans Fichiers, Drive ou un message à vous-même.\n${d ? 'Dernière sauvegarde : ' + new Date(d).toLocaleDateString('fr') : 'Aucune sauvegarde pour le moment.'}</p><div class="acts"><button class="act fort" data-do="sauver" disabled>${ic('envoi')}Sauvegarder</button><button class="act" data-do="recevoir">Restaurer</button></div></div>
     <div class="carte"><h3>Faire connaître l'appli</h3><p class="note">Le lien de l'appli vide, sans vos voyages. iPhone et Android.</p><div class="acts"><button class="act" data-do="envappli">${ic('envoi')}Envoyer l'appli</button></div></div>
     <div class="carte"><h3>Bon à savoir</h3><p class="note">L'appli ne sonne pas elle-même : dans Programme, « Alertes de départ » met vos départs dans le calendrier du téléphone. Pour un vol, réglez aussi un vrai réveil.\nElle fonctionne sans réseau, sauf « Y aller », qui ouvre Waze.\nLes heures sont celles du pays choisi dans chaque étape.</p></div></div>`);
-  if (V.length) paquet(V, 'Sauvegarde Mes Voyages ' + new Date().toISOString().slice(0, 10)).then((f) => { pret.sauve = f; const b = $('[data-do=sauver]', F); if (b) b.disabled = false; }).catch(rate);
+  if (V.length) paquet(V, 'Sauvegarde Mes Voyages ' + new Date().toISOString().slice(0, 10), true).then((f) => { pret.sauve = f; const b = $('[data-do=sauver]', F); if (b) b.disabled = false; }).catch(rate);
 }
 const feuilleRecevoir = () => ouvrir(`<form class="f" data-form="recevoir">${tete('Ouvrir un voyage reçu')}<label class="ch">Collez le lien reçu<textarea name="lien" placeholder="https://…"></textarea></label><button class="act fort plein">Ouvrir le lien</button><div class="err" hidden></div><h2>Ou un fichier</h2><p class="note">Un voyage envoyé en fichier, ou votre sauvegarde.</p><div class="acts"><label class="act">${ic('recevoir')}Choisir le fichier<input type="file" hidden data-paquet></label></div></form>`);
 let recu = null;
-function apercu(L, fichiers = []) {
-  recu = { L, fichiers };
+function apercu(L, fichiers = [], sauvegarde = false) {
+  recu = { L, fichiers, sauvegarde };
+  const D = L.map((x) => [V.find((y) => y.id === x.id), x]).filter(([m]) => m), vieux = D.filter(([m, x]) => C.plusAncien(m, x, sauvegarde)), otees = D.flatMap(([m, x]) => C.retirees(m, x, sauvegarde)), le = (t) => new Date(t).toLocaleString('fr', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   ouvrir(`<div class="f">${tete(L.length > 1 ? `${L.length} voyages reçus` : 'Voyage reçu')}${L.map((x) => `<div class="couv t-${x.teinte}">${deco(x)}<h2>${h(x.nom)}</h2><p>${h(plage(x))}, ${x.etapes.length} étape${x.etapes.length > 1 ? 's' : ''}</p></div>`).join('')}
-    ${L.some((x) => V.some((y) => y.id === x.id)) ? `<div class="info">${ic('info')}<div>Vous avez déjà ce voyage. La mise à jour remplace le programme, y compris vos propres changements, mais garde vos billets et vos cases cochées.</div></div><div class="pile"><button class="act fort plein" data-do="accepter">Mettre à jour le mien</button><button class="act plein" data-do="accepter2">Garder les deux</button></div>` : `<div class="pile"><button class="act fort plein" data-do="accepter">Ajouter à mes voyages</button></div>`}
+    ${D.length ? `${vieux.length ? `<div class="info">${ic('info')}<div><b>Attention, version plus ancienne que la vôtre</b><br>${vieux.map(([, x]) => `« ${h(x.nom)} » date du ${le(x.maj)}.`).join('<br>')} Si vous remplacez, vous risquez de perdre des changements plus récents.</div></div>` : ''}<div class="info">${ic('info')}<div>Vous avez déjà ce voyage. La mise à jour remplace les étapes en commun, y compris vos changements dessus. Vos étapes ajoutées, vos billets et vos cases cochées restent, et vos numéros aussi quand l'envoi n'en contient pas.${otees.length ? `<br><b>Retiré par l'expéditeur, donc retiré aussi chez vous :</b> ${otees.map((e) => h(C.titre(e))).join(', ')}.` : ''}</div></div><div class="pile">${vieux.length ? `<button class="act fort plein" data-do="accepter2">Garder les deux</button><button class="act plein" data-do="accepter">Remplacer quand même</button>` : `<button class="act fort plein" data-do="accepter">Mettre à jour le mien</button><button class="act plein" data-do="accepter2">Garder les deux</button>`}</div>` : `<div class="pile"><button class="act fort plein" data-do="accepter">Ajouter à mes voyages</button></div>`}
     ${iphone && !installee() ? `<div class="info">${ic('info')}<div>Si l'appli est déjà sur votre écran d'accueil : copiez plutôt le lien, ouvrez l'appli par son icône, puis « Ouvrir un voyage reçu ».</div></div>` : ''}</div>`);
 }
 async function accepter(deux) {
   for (const x of recu.L) {
     const map = new Map(); for (const f of recu.fichiers) if (x.etapes.some((e) => e.pj.includes(f.id))) { const id = deux ? C.nouvelId() : f.id; await S.garderFichier({ ...f, id }); map.set(f.id, id); }
     x.etapes.forEach((e) => { e.pj = e.pj.filter((i) => map.has(i)).map((i) => map.get(i)); });
-    const m = V.find((y) => y.id === x.id); let r = x; if (m && deux) { r.id = C.nouvelId(); r.nom = (r.nom + ' (reçu)').slice(0, 80); } else if (m) r = C.fusionner(m, x); r.masque = false; await garder(r); if (v?.id === r.id) v = r;
+    const m = V.find((y) => y.id === x.id); let r = x; if (m && deux) { r.id = C.nouvelId(); r.nom = (r.nom + ' (reçu)').slice(0, 80); } else if (m) r = C.fusionner(m, x, recu.sauvegarde); else if (!recu.sauvegarde) C.marquerRecu(r); r.masque = false; await garder(r); if (v?.id === r.id) v = r;
   }
   urls.clear(); const seul = recu.L.length === 1; recu = null; bulle(seul ? 'Voyage ajouté' : 'Voyages ajoutés'); fini();
 }
@@ -248,7 +249,7 @@ async function recevoirFichier(f) {
   if (f.size > 4e8) throw Error('Fichier trop gros.'); const t = await f.text(); let o; try { o = JSON.parse(t); } catch { if (t.includes('#v=')) return apercu([await C.depuisTexte(t)]); throw Error("Ce fichier ne vient pas de l'appli Mes Voyages."); }
   if (o?.app !== 'mes-voyages' || !Array.isArray(o.voyages) || !o.voyages.length) throw Error("Ce fichier ne vient pas de l'appli Mes Voyages.");
   const fi = (Array.isArray(o.fichiers) ? o.fichiers : []).filter((x) => /^[\w-]{4,40}$/.test(x?.id || '') && ['image/png', 'image/jpeg', 'application/pdf'].includes(x.type) && typeof x.b === 'string').map((x) => ({ id: x.id, nom: String(x.nom || 'Billet').slice(0, 120), type: x.type, buf: Uint8Array.from(atob(x.b), (c) => c.charCodeAt(0)).buffer }));
-  apercu(o.voyages.map(C.nettoyer), fi);
+  apercu(o.voyages.map(C.nettoyer), fi, o.sauvegarde === true || o.voyages.length > 1);
 }
 
 /* ---------- Actions ---------- */
