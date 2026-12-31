@@ -48,6 +48,13 @@ export function titre(e) {
   if (T.sens) return e.de || e.a ? vaA(e) : e.num || T.nom;
   return (e.type === 'miqat' ? 'Miqat : ' : '') + (e.nom || T.nom);
 }
+/* Pays (fuseau) où se trouve le voyageur à cette date. Sans heure : fin de journée. Avant la première étape : son pays de départ. */
+export function zoneLe(v, jour, heure) {
+  const P = v.etapes.flatMap((e) => (TYPES[e.type].sens ? [{ t: instant(e.jd, e.hd, e.zd), z: e.zd }, { t: e.jf ? instant(e.jf, e.hf, e.zf) : instant(e.jd, e.hd, e.zd), z: e.zf }] : [{ t: instant(e.jd, e.hd, e.zd), z: e.zd }])).sort((a, b) => a.t - b.t);
+  if (!P.length) return 'Europe/Paris'; if (!jour) return P.at(-1).z;
+  let z = P[0].z; for (const p of P) if (p.t <= instant(jour, heure, p.z)) z = p.z; return z;
+}
+export const nomPays = (z) => PAYS.find((p) => p[0] === z)?.[1] || String(z).split('/').at(-1).replace(/_/g, ' ');
 /* Tous les moments du voyage, dans l'ordre réel : départs, arrivées, entrées et sorties de logement. */
 export function moments(v) {
   const M = [];
@@ -154,7 +161,7 @@ export function alertes(v, now) {
   for (const e of v.etapes) {
     if (!TYPES[e.type].sens || !e.jd || !e.hd) continue;
     const p = depart(e), debut = instant(e.jd, e.hd, e.zd), t = p ? p.partir ?? p.la : debut; if (t <= now) continue;
-    const lieu = e.de || '', quoi = `${TYPES[e.type].nom} ${titre(e)} à ${e.hd}`;
+    const lieu = e.de || '', quoi = `${TYPES[e.type].nom} ${titre(e)} à ${e.hd} (heure locale, ${nomPays(e.zd)})`;
     L.push({ id: e.id, e, t, fin: Math.max(debut, t + 15 * 60000), ...surPlace(t, e.zd), zone: e.zd, lieu, sansRoute: !!p && !p.partir, titre: !p ? `Départ : ${titre(e)}` : p.partir ? partirPour(e) : `Être sur place : ${lieu || TYPES[e.type].nom}`, texte: quoi + (p ? `. Être sur place à ${surPlace(p.la, e.zd).heure}.` : '.') });
   }
   return L.sort((a, b) => a.t - b.t);

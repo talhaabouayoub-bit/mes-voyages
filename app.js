@@ -25,14 +25,17 @@ async function garder(x = v) { x.maj = Date.now(); await S.garder(x); const i = 
 
 /* ---------- Navigation : le bouton « retour » d'Android ferme la feuille, puis le voyage ---------- */
 /* Le message « Annuler » vit dans la feuille quand elle est ouverte : le sortir avant de la vider. */
-function remplir(html) { const b = $('#bulle'); document.body.append(b); F.innerHTML = html; if (html && b.className) F.append(b); }
-function ouvrir(html, classe = '') { sale = false; F.className = classe; remplir(html); if (!F.open) { F.showModal(); history.pushState({ f: 1 }, ''); } F.scrollTop = 0; }
+function remplir(html) { if (!html && attente) setTimeout(reprendre, 300); const b = $('#bulle'); document.body.append(b); F.innerHTML = html; if (html && b.className) F.append(b); }
+let auRetour = null, attente = null, avaler = false; /* image ouverte depuis une saisie ; lien reçu pendant une saisie ; retour à ignorer */
+function ouvrir(html, classe = '') { sale = false; auRetour = null; F.className = classe; remplir(html); if (!F.open) { F.showModal(); history.pushState({ f: 1 }, ''); } F.scrollTop = 0; }
 const fermer = () => { if (F.open) history.back(); };
 function fini() { sale = false; fermer(); rendre(); }
 F.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
 F.addEventListener('input', () => { if ($('form[data-saisie]', F)) sale = true; const z = $('.err', F); if (z) z.hidden = true; quandPartir(); });
 addEventListener('popstate', () => {
+  if (avaler) { avaler = false; return; }
   if (location.hash.startsWith('#v=')) return recevoirLien();
+  if (auRetour) { const f = auRetour; auRetour = null; lacher(); return f(); }
   if (F.open) { if (sale && !confirm('Quitter sans enregistrer ?')) return history.pushState({ f: 1 }, ''); sale = false; F.close(); remplir(''); lacher(); return; }
   if (v) { v = null; rendre(); scrollTo(0, 0); }
 });
@@ -143,8 +146,13 @@ function quandPartir() {
 }
 /* Une étape neuve reprend le jour et le pays où l'on est arrivé juste avant. */
 function neuve(type, plus = {}) {
-  const d = C.moments(v).at(-1), z = d?.zone || 'Europe/Paris', omra = v.genre === 'omra' && ['miqat', 'visite'].includes(type);
-  return { id: C.nouvelId(), type, jd: d?.jour || '', hd: '', zd: omra ? 'Asia/Riyadh' : z, jf: '', hf: '', zf: omra ? 'Asia/Riyadh' : z, etat: '', gps: '', pj: [], ...plus };
+  const d = C.moments(v).at(-1), z = C.zoneLe(v, d?.jour, ''), omra = v.genre === 'omra' && ['miqat', 'visite'].includes(type);
+  return { id: C.nouvelId(), type, jd: d?.jour || '', hd: '', zd: omra ? 'Asia/Riyadh' : z, jf: '', hf: '', zf: omra ? 'Asia/Riyadh' : z, etat: '', gps: '', pj: [], pays: omra ? '' : 'auto', ...plus };
+}
+/* Tant que la personne n'a pas choisi le pays elle-même, il suit la date et l'heure. `pays` ne vit que pendant la saisie. */
+function proposerPays(f) {
+  if (E?.pays !== 'auto' || !f.elements.zd) return; const z = C.zoneLe(v, f.elements.jd.value, f.elements.hd.value);
+  for (const k of ['zd', 'zf']) if (f.elements[k]) { if (![...f.elements[k].options].some((o) => o.value === z)) f.elements[k].add(new Option(C.nomPays(z), z)); f.elements[k].value = z; } quandPartir();
 }
 function lire(form) {
   const d = new FormData(form); for (const k of [...Object.keys(C.TYPES[E.type].champs), 'note', 'jd', 'hd', 'zd', 'jf', 'hf', 'zf', 'etat']) if (d.has(k)) E[k] = d.get(k).trim();
@@ -169,7 +177,7 @@ async function voirPj(id) {
 }
 function vueImage(f, apres) {
   ouvrir(`<div class="vue"><div class="ft"><h1>Billet</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div><button class="cadre" aria-label="Agrandir ou réduire"><img alt="Billet" src="${f.u}"></button></div>`, 'blanc');
-  if (apres) sale = false; $('.rond', F).onclick = () => (apres ? apres() : fermer()); $('.cadre', F).onclick = (e) => e.currentTarget.classList.toggle('zoom');
+  if (apres) { sale = true; auRetour = apres; history.pushState({ f: 2 }, ''); } $('.rond', F).onclick = fermer; $('.cadre', F).onclick = (e) => e.currentTarget.classList.toggle('zoom');
   navigator.wakeLock?.request('screen').then((w) => { veille = w; }).catch(() => {});
 }
 async function image(f) {
@@ -179,13 +187,15 @@ async function image(f) {
   const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height);
   const type = f.type === 'image/png' ? 'image/png' : 'image/jpeg', b = await new Promise((r) => c.toBlob(r, type, 0.92)); if (!b) throw Error('Image trop grande.'); return { type: b.type, buf: await b.arrayBuffer() };
 }
-async function ajouterFichiers(L) {
+let ajouts = Promise.resolve(), refuses = 0; /* ajouts en cours, l'un après l'autre : « Enregistrer » les attend */
+const ajouter = (L) => { const id = E.id; sale = true; refuses = 0; $('#pjs', F)?.insertAdjacentHTML('beforeend', '<p class="note">Ajout du billet en cours…</p>'); ajouts = ajouts.then(() => ajouterFichiers(L, id)).catch(rate); };
+async function ajouterFichiers(L, cible) {
   for (const f of L) try {
     if (f.size > 25e6) throw Error('Fichier trop gros : 25 Mo au maximum.');
     let o; if (f.type === 'application/pdf') { const buf = await f.arrayBuffer(); if (!new TextDecoder().decode(buf.slice(0, 1024)).includes('%PDF')) throw Error("Ce fichier n'est pas un PDF."); o = { type: f.type, buf }; } else o = await image(f);
-    const id = C.nouvelId(); await S.garderFichier({ id, nom: f.name || 'Billet', ...o }); E.pj.push(id); sale = true;
-  } catch (e) { rate(e); }
-  const z = $('#pjs', F); if (z) { z.innerHTML = pjs(E, 1); vignettes(F); }
+    const id = C.nouvelId(); await S.garderFichier({ id, nom: f.name || 'Billet', ...o }); if (E?.id === cible) E.pj.push(id);
+  } catch (e) { refuses++; rate(e); }
+  const z = $('#pjs', F); if (z && E?.id === cible) { z.innerHTML = pjs(E, 1); vignettes(F); }
 }
 
 /* ---------- Partage et sauvegarde ---------- */
@@ -216,7 +226,7 @@ function feuilleAlertes() {
     ${tot.length ? `<div class="info">${ic('cloche')}<div><b>Réglez aussi un vrai réveil</b><br>Une alerte de calendrier sonne une seule fois, et peut rester muette en mode silencieux. Départ tôt : ${tot.map((a) => `${h(jourTxt(a.jour, { day: 'numeric', month: 'long' }))} à ${a.heure}`).join(', ')}.</div></div>` : ''}
     <div class="pile"><button class="act fort plein" data-do="calendrier">${ic('cloche')}Ajouter à mon calendrier</button>${iphone ? `<button class="act plein" data-do="envcal">${ic('envoi')}Rien ne s'ouvre ? Envoyer le fichier</button>` : ''}</div>
     <p class="note">${iphone ? "Le calendrier affiche les départs : touchez « Tout ajouter ». Sinon, envoyez-vous le fichier par Mail ou enregistrez-le dans Fichiers, puis ouvrez-le." : "Ouvrez le fichier reçu avec votre calendrier. Google Agenda ignore souvent les alertes d'un fichier : utilisez plutôt le bouton « Google Agenda » de chaque départ, puis vérifiez la notification avant d'enregistrer."}</p>
-    <h2>Vos départs</h2>${L.map((a) => `<div class="carte"><p class="hh">${a.heure} <small>${h(maj1(jourTxt(a.jour)))}</small></p><h3>${h(a.titre)}</h3><p class="note">${h(a.texte)}</p>${a.sansRoute ? `<p class="note"><b>Temps de route non indiqué :</b> l'alerte est à l'heure d'être sur place.</p>` : ''}<div class="acts">${a.sansRoute ? `<button class="act" data-etape="${h(a.id)}">${ic('crayon')}Ajouter la route</button>` : ''}${iphone ? '' : `<a class="act" target="_blank" rel="noopener" href="${h(C.lienGoogle(a))}">Google Agenda</a>`}</div></div>`).join('')}
+    <h2>Vos départs</h2>${L.map((a) => `<div class="carte"><p class="hh">${a.heure} <small>${h(maj1(jourTxt(a.jour)))}, heure locale : ${h(C.nomPays(a.zone))}</small></p><h3>${h(a.titre)}</h3><p class="note">${h(a.texte)}</p>${a.sansRoute ? `<p class="note"><b>Temps de route non indiqué :</b> l'alerte est à l'heure d'être sur place.</p>` : ''}<div class="acts">${a.sansRoute ? `<button class="act" data-etape="${h(a.id)}">${ic('crayon')}Ajouter la route</button>` : ''}${iphone ? '' : `<a class="act" target="_blank" rel="noopener" href="${h(C.lienGoogle(a))}">Google Agenda</a>`}</div></div>`).join('')}
     <div class="info">${ic('info')}<div>Si vous changez un horaire, ajoutez les alertes à nouveau et supprimez les anciennes du calendrier. Les heures sont enregistrées avec le bon fuseau.</div></div></div>`);
 }
 async function copier(t) { try { await navigator.clipboard.writeText(t); bulle('Copié'); } catch { bulle(t.length < 80 ? t : 'La copie a été refusée.'); } }
@@ -244,7 +254,13 @@ async function accepter(deux) {
   }
   urls.clear(); const seul = recu.L.length === 1; recu = null; bulle(seul ? 'Voyage ajouté' : 'Voyages ajoutés'); fini();
 }
-async function recevoirLien() { const t = location.hash; history.replaceState(history.state, '', location.pathname); try { apercu([await C.depuisTexte(t)]); } catch (e) { rate(e); } }
+function recevoirLien() {
+  const t = location.hash; if (!F.open) history.replaceState(history.state, '', location.pathname); else { avaler = true; history.back(); }
+  if (!sale) return montrerLien(t); attente = t; bulle("Voyage reçu : il s'ouvrira après votre saisie.");
+}
+/* La saisie est finie : le lien reçu entre-temps s'ouvre, sauf si une autre feuille est déjà là. */
+function reprendre() { if (F.open || !attente) return; const t = attente; attente = null; montrerLien(t); }
+async function montrerLien(t) { try { apercu([await C.depuisTexte(t)]); } catch (e) { rate(e); } }
 async function recevoirFichier(f) {
   if (f.size > 4e8) throw Error('Fichier trop gros.'); const t = await f.text(); let o; try { o = JSON.parse(t); } catch { if (t.includes('#v=')) return apercu([await C.depuisTexte(t)]); throw Error("Ce fichier ne vient pas de l'appli Mes Voyages."); }
   if (o?.app !== 'mes-voyages' || !Array.isArray(o.voyages) || !o.voyages.length) throw Error("Ce fichier ne vient pas de l'appli Mes Voyages.");
@@ -261,7 +277,7 @@ const FAIRE = {
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
   supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
   supetape: async () => { const x = v, i = x.etapes.findIndex((e) => e.id === E.id), [e] = x.etapes.splice(i, 1); await garder(x); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => { x.etapes.push(e); garder(x).then(rendre); } }); },
-  copieetape: () => { lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
+  copieetape: () => { lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.pays; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
 };
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -277,7 +293,8 @@ document.addEventListener('click', (ev) => {
 });
 document.addEventListener('change', (ev) => {
   const c = ev.target; if (c.dataset.coche) { v.liste.find((x) => x.id === c.dataset.coche).fait = c.checked; garder().catch(rate); }
-  if ('fichier' in c.dataset) { lire(c.form); ajouterFichiers([...c.files]).catch(rate); c.value = ''; } if ('paquet' in c.dataset && c.files[0]) recevoirFichier(c.files[0]).catch(rate);
+  if ('fichier' in c.dataset) { lire(c.form); ajouter([...c.files]); c.value = ''; } if ('paquet' in c.dataset && c.files[0]) recevoirFichier(c.files[0]).catch(rate);
+  if (c.name === 'zd' || c.name === 'zf') E.pays = ''; if (c.name === 'jd' || c.name === 'hd') proposerPays(c.form);
   if (c.name === 'jd' && c.form?.jf && !c.form.jf.value && C.TYPES[E.type].sens) c.form.jf.value = c.value;
 });
 document.addEventListener('submit', (ev) => {
@@ -292,7 +309,9 @@ document.addEventListener('submit', (ev) => {
       F.close(); remplir(''); v = x; onglet = 'now'; history.replaceState({ v: x.id }, ''); rendre(); scrollTo(0, 0);
     }
     if (f.dataset.form === 'etape') {
-      lire(f); if (C.TYPES[E.type].sens && E.jf && !E.hf && E.jf === E.jd) E.jf = ''; const p = C.verifier(E); if (p) return err(p); const e = structuredClone(E); delete e.neuf;
+      if (f.dataset.attend) return; f.dataset.attend = 1; const deja = refuses; await ajouts; delete f.dataset.attend; if (!f.isConnected) return;
+      if (refuses > deja) return err("Un billet n'a pas pu être ajouté. Réessayez, ou enregistrez sans lui.");
+      lire(f); if (C.TYPES[E.type].sens && E.jf && !E.hf && E.jf === E.jd) E.jf = ''; const p = C.verifier(E); if (p) return err(p); const e = structuredClone(E); delete e.neuf; delete e.pays;
       const i = v.etapes.findIndex((x) => x.id === e.id); if (i < 0) v.etapes.push(e); else v.etapes[i] = e; await garder(); fini(); bulle('Enregistré');
     }
   })().catch(rate);
