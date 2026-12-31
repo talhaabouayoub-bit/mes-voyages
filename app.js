@@ -227,20 +227,49 @@ function lire(form) {
 let urls = new Map(), veille = null;
 async function urlDe(id) { if (!urls.has(id)) { const f = await S.fichier(id); if (!f) return null; urls.set(id, { nom: f.nom, type: f.type, u: URL.createObjectURL(new Blob([f.buf], { type: f.type })) }); } return urls.get(id); }
 async function vignettes(r) { for (const b of $$('.pj:empty', r)) { const f = await urlDe(b.dataset.pj).catch(() => null); b.innerHTML = !f ? '<span>Billet introuvable</span>' : f.type === 'application/pdf' ? `${ic('pdf')}<span>${h(f.nom)}</span>` : `<img alt="" src="${f.u}">`; } }
-const lacher = () => { veille?.release().catch(() => {}); veille = null; };
+let lecture = null; /* PDF affiché : à fermer pour rendre la mémoire */
+const lacher = () => { veille?.release().catch(() => {}); veille = null; lecture?.(); lecture = null; };
+/* Nom avec la bonne extension : sans elle, Android refuse le partage. */
+const nomFichier = (g) => { const x = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/jpeg': 'jpg' }[g.type], n = g.nom || 'Billet'; return new RegExp(`\\.${x === 'jpg' ? 'jpe?g' : x}$`, 'i').test(n) ? n : n.replace(/\.(pdf|png|jpe?g|heic|heif|webp|gif|avif)$/i, '') + '.' + x; };
 async function voirPj(id) {
-  const f = await urlDe(id); if (!f) return bulle('Billet introuvable. Ajoutez-le à nouveau.');
-  if (f.type === 'application/pdf') {
-    const g = await S.fichier(id), fi = new File([g.buf], g.nom, { type: g.type });
-    if (navigator.maxTouchPoints > 0 && navigator.canShare?.({ files: [fi] })) return navigator.share({ files: [fi] }).catch((e) => { if (e.name !== 'AbortError') rate(e); });
-    return telecharger(fi);
-  }
-  if (F.open && $('form[data-saisie]', F)) { lire($('form', F)); const e = E, n = E.neuf, s = sale; vueImage(f, () => { feuilleEtape(e, n); sale = s; }); } else vueImage(f);
+  const f = await urlDe(id), g = f && await S.fichier(id); if (!g) return bulle('Billet introuvable. Ajoutez-le à nouveau.');
+  const fi = new File([g.buf], nomFichier(g), { type: g.type });
+  if (F.open && $('form[data-saisie]', F)) { lire($('form', F)); const e = E, n = E.neuf, s = sale; vuePj(f, fi, () => { feuilleEtape(e, n); sale = s; }); } else vuePj(f, fi);
 }
-function vueImage(f, apres) {
-  ouvrir(`<div class="vue"><div class="ft"><h1 id="titre">Billet</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div><button class="cadre" aria-label="Agrandir ou réduire"><img alt="Billet" src="${f.u}"></button></div>`, 'blanc');
-  if (apres) { sale = true; auRetour = apres; history.pushState({ f: 2 }, ''); } $('.rond', F).onclick = fermer; $('.cadre', F).onclick = (e) => e.currentTarget.classList.toggle('zoom');
-  navigator.wakeLock?.request('screen').then((w) => { veille = w; }).catch(() => {});
+/* Le billet s'ouvre ici ; l'envoi ne part que du bouton. */
+function vuePj(f, fi, apres) {
+  const pdf = f.type === 'application/pdf', partage = navigator.canShare?.({ files: [fi] });
+  ouvrir(`<div class="vue"><div class="ft"><h1 id="titre">Billet</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div>${pdf ? '<div class="pages"><p class="note" role="status">Ouverture du billet…</p></div>' : `<button class="cadre" aria-label="Agrandir ou réduire"><img alt="Billet" src="${f.u}"></button>`}<div class="envoi"><button class="act fort">${ic(partage ? 'envoi' : 'pdf')}${partage ? 'Envoyer' : 'Télécharger'}</button></div></div>`, 'blanc');
+  if (apres) { sale = true; auRetour = apres; history.pushState({ f: 2 }, ''); } $('.rond', F).onclick = fermer; $('.envoi button', F).onclick = () => envoyerFichier(fi).catch(rate);
+  if (pdf) lirePdf(fi, $('.pages', F)); else $('.cadre', F).onclick = (e) => e.currentTarget.classList.toggle('zoom');
+  navigator.wakeLock?.request('screen').then((w) => { if (F.open && $('.vue', F)) { veille?.release().catch(() => {}); veille = w; } else w.release(); }).catch(() => {});
+}
+/* Seules les pages proches de l'écran sont dessinées : un long PDF ne remplit pas la mémoire du téléphone. */
+async function lirePdf(fi, z) {
+  let tache, vu, fermee = false; lecture = () => { fermee = true; vu?.disconnect(); tache?.destroy().catch(() => {}); };
+  try {
+    const J = await import('./lecteur/pdf.js'), ici = new URL('lecteur/', document.baseURI).href; if (fermee) return;
+    J.GlobalWorkerOptions.workerSrc = ici + 'pdf-ouvrier.js';
+    const data = new Uint8Array(await fi.arrayBuffer()); if (fermee) return;
+    tache = J.getDocument({ data, wasmUrl: ici, standardFontDataUrl: ici, useWorkerFetch: true, enableXfa: false });
+    const doc = await tache.promise, P = []; for (let n = 1; n <= doc.numPages; n++) { const p = await doc.getPage(n); if (fermee) return; P.push(p); }
+    z.innerHTML = P.map((p, i) => `<button class="page" aria-label="Page ${i + 1} sur ${P.length}, agrandir ou réduire"></button>`).join(''); const B = $$('.page', z);
+    const dessiner = async (b, p) => {
+      if (b.dessin) return; const t = p.getViewport({ scale: 1 }), c = document.createElement('canvas');
+      /* assez fin pour un QR code agrandi, sans dépasser ce qu'un iPhone accepte */
+      const k = Math.min(Math.max(2, 2.2 * z.clientWidth * (devicePixelRatio || 1) / t.width), Math.sqrt(8e6 / (t.width * t.height))), vp = p.getViewport({ scale: k });
+      c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); const d = b.dessin = p.render({ canvas: c, viewport: vp });
+      try { await d.promise; if (b.dessin === d) b.replaceChildren(c); } catch (e) { if (b.dessin === d && !fermee) { console.warn(e); b.textContent = 'Cette page ne peut pas être affichée.'; } }
+    };
+    const effacer = (b) => { b.dessin?.cancel(); b.dessin = null; const c = $('canvas', b); if (c) { c.width = c.height = 0; c.remove(); } };
+    vu = new IntersectionObserver((L) => { for (const x of L) if (x.isIntersecting) dessiner(x.target, P[B.indexOf(x.target)]); else effacer(x.target); }, { root: F, rootMargin: '60% 0px' });
+    B.forEach((b, i) => { const t = P[i].getViewport({ scale: 1 }); b.style.aspectRatio = `${t.width} / ${t.height}`; b.onclick = (e) => { /* l'endroit touché reste au milieu de l'écran ; au clavier, le centre de la page */
+      const r = b.getBoundingClientRect(), x = e.detail ? (e.clientX - r.left) / r.width : 0.5, y = e.detail ? (e.clientY - r.top) / r.height : 0.5; z.classList.toggle('zoom');
+      const n = b.getBoundingClientRect(); z.scrollLeft += n.left + x * n.width - innerWidth / 2; F.scrollTop += n.top + y * n.height - innerHeight / 2; }; vu.observe(b); });
+  } catch (e) {
+    if (fermee) return; console.warn(e);
+    z.innerHTML = `<div class="vide">${ic('pdf')}<h2>${e?.name === 'PasswordException' ? 'Ce PDF est protégé par un mot de passe' : 'Ce PDF ne peut pas être affiché ici'}</h2><p>Avec le bouton du bas, ouvrez-le dans une autre application de votre téléphone.</p></div>`;
+  }
 }
 async function image(f) {
   const u = URL.createObjectURL(f), i = new Image(); i.src = u;
