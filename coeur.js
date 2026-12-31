@@ -11,6 +11,8 @@ export const TYPES = {
   visite: { nom: 'Lieu à visiter', champs: { nom: 'Lieu', adresse: 'Adresse', tel: 'Téléphone' } },
   autre: { nom: 'Autre', champs: { nom: 'Titre', adresse: 'Adresse', tel: 'Téléphone', ref: 'N° de réservation' } },
 };
+/* Minutes conseillées sur place avant le départ : proposées, toujours modifiables. */
+export const AVANCE = { avion: 180, train: 30, bus: 15 };
 export const ETATS = { reserver: 'À réserver', reserve: 'Réservé', paye: 'Payé' };
 export const TEINTES = ['nuit', 'emeraude', 'terre', 'prune', 'ardoise'];
 export const PAYS = [['Europe/Paris', 'France'], ['Asia/Riyadh', 'Arabie saoudite'], ['Africa/Algiers', 'Algérie'], ['Africa/Casablanca', 'Maroc'], ['Africa/Tunis', 'Tunisie'], ['Europe/Istanbul', 'Turquie'], ['Africa/Cairo', 'Égypte'], ['Asia/Dubai', 'Émirats arabes unis'], ['Asia/Qatar', 'Qatar'], ['Asia/Amman', 'Jordanie'], ['Europe/Zurich', 'Suisse'], ['Europe/Brussels', 'Belgique'], ['Europe/Madrid', 'Espagne'], ['Europe/Rome', 'Italie'], ['Europe/Berlin', 'Allemagne'], ['Europe/London', 'Royaume-Uni'], ['Europe/Lisbon', 'Portugal'], ['Africa/Dakar', 'Sénégal']];
@@ -30,6 +32,16 @@ export function instant(jour, heure, zone) {
   if (!jour) return NaN;
   const u = Date.parse(`${jour}T${heure || '23:59'}:00Z`); let t = u - decalage(u, zone); t = u - decalage(t, zone); return t;
 }
+/* Instant réel → jour et heure affichés sur place. */
+export function surPlace(ms, zone) { const s = new Date(ms + decalage(ms, zone)).toISOString(); return { jour: s.slice(0, 10), heure: s.slice(11, 16) }; }
+/* Quand être sur place, et quand partir si le temps de route est connu. */
+export function depart(e) {
+  if (!(e.type in AVANCE) || !e.jd || !e.hd) return null;
+  const av = Number.isInteger(e.av) ? e.av : AVANCE[e.type], la = instant(e.jd, e.hd, e.zd) - av * 60000;
+  return { av, la, partir: Number.isInteger(e.rt) && e.rt > 0 ? la - e.rt * 60000 : null };
+}
+export const duree = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`);
+const partirPour = (e) => (e.de ? 'Partir pour ' + e.de : 'Partir prendre : ' + TYPES[e.type].nom.toLowerCase());
 const vaA = (e) => (e.de || '?') + ' → ' + (e.a || '?');
 export function titre(e) {
   const T = TYPES[e.type];
@@ -40,11 +52,12 @@ export function titre(e) {
 export function moments(v) {
   const M = [];
   for (const e of v.etapes) {
-    const T = TYPES[e.type], base = { e, id: e.id };
+    const T = TYPES[e.type], base = { e, id: e.id }, p = depart(e);
+    if (p?.partir) M.push({ ...base, quoi: 'partir', t: p.partir, ...surPlace(p.partir, e.zd), zone: e.zd, titre: partirPour(e), note: `Être sur place à ${surPlace(p.la, e.zd).heure}, soit ${duree(p.av)} avant. Route : ${duree(e.rt)}.` });
     M.push({ ...base, quoi: 'debut', t: instant(e.jd, e.hd, e.zd), jour: e.jd, heure: e.hd, zone: e.zd, titre: T.nuit ? 'Arrivée : ' + titre(e) : titre(e) });
     if (e.jf && (T.sens || T.nuit)) M.push({ ...base, quoi: 'fin', t: instant(e.jf, e.hf, e.zf), jour: e.jf, heure: e.hf, zone: e.zf, titre: T.nuit ? 'Quitter : ' + titre(e) : 'Arrivée : ' + (e.a || T.nom) });
   }
-  return M.sort((a, b) => a.t - b.t || (a.quoi === 'fin' ? -1 : 1));
+  return M.sort((a, b) => a.t - b.t || ({ fin: 0, partir: 1, debut: 2 }[a.quoi] - { fin: 0, partir: 1, debut: 2 }[b.quoi]));
 }
 export function situer(v, now) {
   const M = moments(v), i = M.findIndex((m) => m.t > now);
@@ -62,6 +75,7 @@ export function verifier(e) {
   const T = TYPES[e.type];
   if (T.champs.nom && !e.nom) return `Il manque : ${T.champs.nom.toLowerCase()}.`;
   if (T.sens && !e.de && !e.a) return "Indiquez au moins le départ ou l'arrivée.";
+  if (Number.isInteger(e.rt) && e.rt > 0 && e.type in AVANCE && !e.hd) return "Il manque l'heure de départ, pour calculer quand partir.";
   if (e.hf && !e.jf) return "Il manque la date d'arrivée.";
   if (e.jf && (e.hd && e.hf ? instant(e.jf, e.hf, e.zf) <= instant(e.jd, e.hd, e.zd) : e.jf < e.jd)) return T.nuit ? "Le départ est avant l'arrivée." : "L'arrivée est avant le départ. Vérifiez aussi les pays.";
   return '';
@@ -69,6 +83,7 @@ export function verifier(e) {
 
 /* Tout ce qui vient de l'extérieur (lien, fichier) passe ici : rien d'inconnu n'est gardé. */
 const tx = (x, n = 300) => (typeof x === 'string' ? x : '').slice(0, n), idOk = (x) => (typeof x === 'string' && /^[\w-]{4,40}$/.test(x) ? x : nouvelId());
+const mn = (x) => (Number.isInteger(x) && x >= 0 && x <= 1440 ? x : undefined);
 const jr = (x) => { if (!/^\d{4}-\d\d-\d\d$/.test(x || '')) return ''; const d = new Date(x + 'T00:00Z'); return !isNaN(d) && d.toISOString().startsWith(x) ? x : ''; };
 const hr = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : '');
 export function nettoyer(v) {
@@ -77,6 +92,7 @@ export function nettoyer(v) {
     etapes: v.etapes.slice(0, 300).filter((e) => e && TYPES[e.type] && Object.hasOwn(TYPES, e.type) && jr(e.jd)).map((e) => {
       const o = { id: idOk(e.id), type: e.type, jd: jr(e.jd), hd: hr(e.hd), zd: zoneOk(e.zd) ? e.zd : 'Europe/Paris', jf: jr(e.jf), hf: hr(e.hf), zf: zoneOk(e.zf) ? e.zf : zoneOk(e.zd) ? e.zd : 'Europe/Paris', etat: Object.hasOwn(ETATS, e.etat) ? e.etat : '', gps: /^-?\d{1,2}\.\d{1,7},-?\d{1,3}\.\d{1,7}$/.test(e.gps || '') ? e.gps : '' };
       for (const c of TEXTES) if (e[c]) o[c] = tx(e[c], c === 'note' || c === 'acces' ? 2000 : 300);
+      for (const c of ['av', 'rt']) if (mn(e[c]) !== undefined) o[c] = e[c];
       o.pj = (Array.isArray(e.pj) ? e.pj : []).filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 20); return o; }),
     liste: (Array.isArray(v.liste) ? v.liste : []).slice(0, 200).filter((x) => x && x.t).map((x) => ({ id: idOk(x.id), t: tx(x.t, 200), fait: !!x.fait })) };
 }
@@ -111,3 +127,32 @@ export async function depuisTexte(s) {
   try { let o = deb64u(s.slice(1)); if (s[0] === 'z') o = await passer(o, new DecompressionStream('deflate'), 2e6); v = JSON.parse(new TextDecoder().decode(o)); } catch { throw Error('Le lien est incomplet. Demandez-le à nouveau, ou demandez le fichier.'); }
   const n = nettoyer(v); n.etapes.forEach((e) => { e.pj = []; }); return n;
 }
+
+/* ---------- Alertes de calendrier ---------- */
+/* Départs à venir : l'heure de partir si la route est connue, sinon l'heure d'être sur place. */
+export function alertes(v, now) {
+  const L = [];
+  for (const e of v.etapes) {
+    if (!TYPES[e.type].sens || !e.jd || !e.hd) continue;
+    const p = depart(e), debut = instant(e.jd, e.hd, e.zd), t = p ? p.partir ?? p.la : debut; if (t <= now) continue;
+    const lieu = e.de || '', quoi = `${TYPES[e.type].nom} ${titre(e)} à ${e.hd}`;
+    L.push({ id: e.id, e, t, fin: Math.max(debut, t + 15 * 60000), ...surPlace(t, e.zd), zone: e.zd, lieu, sansRoute: !!p && !p.partir, titre: !p ? `Départ : ${titre(e)}` : p.partir ? partirPour(e) : `Être sur place : ${lieu || TYPES[e.type].nom}`, texte: quoi + (p ? `. Être sur place à ${surPlace(p.la, e.zd).heure}.` : '.') });
+  }
+  return L.sort((a, b) => a.t - b.t);
+}
+export const tUtc = (ms) => new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, '');
+/* Lignes de 75 octets au plus, sans couper un caractère. */
+function plier(l) { const o = []; let c = '', n = 0; for (const x of l) { const k = new TextEncoder().encode(x).length; if (n + k > 74) { o.push(c); c = ' '; n = 1; } c += x; n += k; } return [...o, c].join('\r\n'); }
+const ech = (s) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+/* Deux rendez-vous par départ : la veille à 20:00 (alerte à l'heure) et le départ (30 min avant, puis à l'heure). Aucun numéro de réservation dedans. */
+export function calendrier(L, now) {
+  const seq = Math.floor((now - Date.UTC(2026, 0, 1)) / 60000), ev = (id, t, fin, titre, texte, lieu, rappels) => ['BEGIN:VEVENT', `UID:${id}@mes-voyages`, `DTSTAMP:${tUtc(now)}`, `SEQUENCE:${seq}`, `DTSTART:${tUtc(t)}`, `DTEND:${tUtc(fin)}`, `SUMMARY:${ech(titre)}`, `DESCRIPTION:${ech(texte)}`, ...(lieu ? [`LOCATION:${ech(lieu)}`] : []), ...rappels.flatMap((r) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${ech(titre)}`, `TRIGGER:${r}`, 'END:VALARM']), 'END:VEVENT'];
+  const l = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Mes Voyages//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH'];
+  for (const a of L) {
+    const j = new Date(Date.parse(a.jour + 'T00:00Z') - 864e5).toISOString().slice(0, 10), veille = instant(j, '20:00', a.zone);
+    if (veille > now) l.push(...ev(a.id + '-veille', veille, veille + 15 * 60000, `Demain ${a.heure} : ${a.titre}`, a.texte + ' Réglez un vrai réveil.', '', ['PT0S']));
+    l.push(...ev(a.id + '-depart', a.t, a.fin, a.titre, a.texte, a.lieu, ['-PT30M', 'PT0S']));
+  }
+  return [...l, 'END:VCALENDAR', ''].map(plier).join('\r\n');
+}
+export const lienGoogle = (a) => 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: a.titre, dates: `${tUtc(a.t)}/${tUtc(a.fin)}`, details: a.texte, location: a.lieu });

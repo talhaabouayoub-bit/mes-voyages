@@ -6,7 +6,7 @@ const T = {
   taxi: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2M10 7V4h4v3"/>', voiture: '<path d="M3 16v-4l3-5h10l4 5 1 1v3zM3 12h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>', hotel: '<path d="M3 19V6M3 15h18v4M21 15v-2a4 4 0 0 0-4-4h-6v6"/><circle cx="7" cy="11" r="1.8"/>',
   airbnb: '<path d="m3 11 9-7 9 7M5.5 9.5V20h13V9.5M10 20v-6h4v6"/>', miqat: '<path d="M4 21V11a8 8 0 0 1 16 0v10M2.5 21h19M9 21v-7a3 3 0 0 1 6 0v7"/>', visite: '<path d="M12 21s7-6 7-11.5a7 7 0 0 0-14 0C5 15 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.4"/>', autre: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   tel: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3Z"/>', billet: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12"/>', route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h7"/>',
-  boussole: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>', liste: '<path d="m4 6 1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8"/>', fermer: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', retour: '<path d="m15 5-7 7 7 7"/>', envoi: '<path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/>', points: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', crayon: '<path d="m4 20 1-4L16 5l3 3L8 19z"/>', photo: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 7 1.5-3h5L16 7"/><circle cx="12" cy="13.5" r="3.5"/>', pdf: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>', fleche: '<path d="M4 12h16M14 6l6 6-6 6"/>', recevoir: '<path d="M12 3v12M8 11l4 4 4-4M5 14v6h14v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
+  boussole: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>', liste: '<path d="m4 6 1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8"/>', cloche: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/>', fermer: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', retour: '<path d="m15 5-7 7 7 7"/>', envoi: '<path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/>', points: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', crayon: '<path d="m4 20 1-4L16 5l3 3L8 19z"/>', photo: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 7 1.5-3h5L16 7"/><circle cx="12" cy="13.5" r="3.5"/>', pdf: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>', fleche: '<path d="M4 12h16M14 6l6 6-6 6"/>', recevoir: '<path d="M12 3v12M8 11l4 4 4-4M5 14v6h14v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${T[n]}</svg>`;
 const ETOILE = '<path d="M50 6 63 19H81V37L94 50 81 63V81H63L50 94 37 81H19V63L6 50 19 37V19H37ZM50 22 58 31H69V42L78 50 69 58V69H58L50 78 42 69H31V58L22 50 31 42V31H42Z"/><circle cx="50" cy="50" r="13"/>', ARCS = '<circle cx="50" cy="50" r="14"/><circle cx="50" cy="50" r="27"/><circle cx="50" cy="50" r="40"/><path d="M4 74Q50 14 96 58"/>';
 const deco = (v) => `<svg class="deco" viewBox="0 0 100 100" aria-hidden="true">${v.genre === 'omra' ? ETOILE : ARCS}</svg>`;
@@ -30,7 +30,7 @@ function ouvrir(html, classe = '') { sale = false; F.className = classe; remplir
 const fermer = () => { if (F.open) history.back(); };
 function fini() { sale = false; fermer(); rendre(); }
 F.addEventListener('cancel', (e) => { e.preventDefault(); fermer(); });
-F.addEventListener('input', () => { if ($('form[data-saisie]', F)) sale = true; const z = $('.err', F); if (z) z.hidden = true; });
+F.addEventListener('input', () => { if ($('form[data-saisie]', F)) sale = true; const z = $('.err', F); if (z) z.hidden = true; quandPartir(); });
 addEventListener('popstate', () => {
   if (location.hash.startsWith('#v=')) return recevoirLien();
   if (F.open) { if (sale && !confirm('Quitter sans enregistrer ?')) return history.pushState({ f: 1 }, ''); sale = false; F.close(); remplir(''); lacher(); return; }
@@ -73,18 +73,18 @@ function vueNow() {
   if (!s.M.length) return vide('avion', 'Ajoutez votre première étape', "Un vol, un bus, un hôtel : commencez par ce que vous connaissez. L'appli range tout dans l'ordre.", 'ajouter', 'Ajouter une étape');
   const cl = `heros t-${v.teinte}`;
   if (!m) return `<section class="${cl}">${deco(v)}<p class="sur">${h(v.nom)}</p><h1>Voyage terminé</h1><p class="cpt">${v.genre === 'omra' ? "Qu'Allah accepte votre Omra." : 'Bon retour.'}</p></section>`;
-  const r = C.reste(m.t - Date.now()), suite = s.M.slice(s.M.indexOf(m) + 1, s.M.indexOf(m) + 5), af = v.liste.filter((x) => !x.fait).length, fin = m.quoi === 'fin';
-  return `<section class="${cl}">${deco(v)}<p class="sur">${s.avant ? 'Départ dans' : s.enRoute ? 'En route, arrivée dans' : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
-    <div class="souche"><p class="hh">${h(heure(m))} <small>${h(maj1(jourTxt(m.jour)))}</small> ${fin ? '' : puce(m.e)}</p><h1>${h(m.titre)}</h1>${details(m.e) ? `<p class="note">${h(details(m.e))}</p>` : ''}${refs(m.e)}${boutons(m.e, { fin })}</div></section>
+  const r = C.reste(m.t - Date.now()), suite = s.M.slice(s.M.indexOf(m) + 1, s.M.indexOf(m) + 5), af = v.liste.filter((x) => !x.fait).length, fin = m.quoi === 'fin', pt = m.quoi === 'partir', dt = pt ? m.note : details(m.e);
+  return `<section class="${cl}">${deco(v)}<p class="sur">${pt ? 'Il faut partir dans' : s.avant ? 'Départ dans' : s.enRoute ? 'En route, arrivée dans' : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
+    <div class="souche"><p class="hh">${h(heure(m))} <small>${h(maj1(jourTxt(m.jour)))}</small> ${fin ? '' : puce(m.e)}</p><h1>${h(m.titre)}</h1>${dt ? `<p class="note">${h(dt)}</p>` : ''}${pt ? '' : refs(m.e)}${boutons(m.e, { fin })}</div></section>
     ${af && s.avant ? `<div class="pile"><button class="act plein" data-onglet="faire">${ic('liste')}${af} chose${af > 1 ? 's' : ''} à préparer</button></div>` : ''}
     ${suite.length ? `<h2>Ensuite</h2><ol class="jour">${suite.map((x) => ligne(x, '')).join('')}</ol>` : ''}`;
 }
-const ligne = (m, cl, tout) => `<li class="${cl}"><span class="pic">${ic(m.e.type)}</span><div class="corps"><button data-etape="${h(m.e.id)}" aria-label="Modifier : ${h(m.titre)}"><p class="hh">${h(heure(m))}${tout ? '' : ` <small>${h(jourTxt(m.jour, { weekday: 'short', day: 'numeric', month: 'short' }))}</small>`} ${m.quoi === 'fin' ? '' : puce(m.e)}</p><h3>${h(m.titre)}</h3>${tout && m.quoi === 'debut' ? `${m.e.jf && C.TYPES[m.e.type].sens ? `<p class="note">Arrivée ${h(m.e.hf || '')}${m.e.jf !== m.e.jd ? ' le ' + h(jourTxt(m.e.jf)) : ''}${m.e.zf !== m.e.zd ? ', heure locale' : ''}</p>` : ''}${details(m.e) ? `<p class="note">${h(details(m.e))}</p>` : ''}` : ''}</button>${tout && m.quoi === 'debut' ? refs(m.e) + boutons(m.e) : ''}</div></li>`;
+const ligne = (m, cl, tout) => `<li class="${cl}"><span class="pic">${ic(m.quoi === 'partir' ? 'cloche' : m.e.type)}</span><div class="corps"><button data-etape="${h(m.e.id)}" aria-label="Modifier : ${h(m.titre)}"><p class="hh">${h(heure(m))}${tout ? '' : ` <small>${h(jourTxt(m.jour, { weekday: 'short', day: 'numeric', month: 'short' }))}</small>`} ${m.quoi === 'debut' ? puce(m.e) : ''}</p><h3>${h(m.titre)}</h3>${m.note ? `<p class="note">${h(m.note)}</p>` : ''}${tout && m.quoi === 'debut' ? `${m.e.jf && C.TYPES[m.e.type].sens ? `<p class="note">Arrivée ${h(m.e.hf || '')}${m.e.jf !== m.e.jd ? ' le ' + h(jourTxt(m.e.jf)) : ''}${m.e.zf !== m.e.zd ? ', heure locale' : ''}</p>` : ''}${details(m.e) ? `<p class="note">${h(details(m.e))}</p>` : ''}` : ''}</button>${tout && m.quoi === 'debut' ? refs(m.e) + boutons(m.e) : ''}</div></li>`;
 function vueProg() {
-  const s = C.situer(v, Date.now()), M = s.M.filter((m) => m.quoi === 'debut' || C.TYPES[m.e.type].nuit);
+  const s = C.situer(v, Date.now()), M = s.M.filter((m) => m.quoi !== 'fin' || C.TYPES[m.e.type].nuit);
   if (!M.length) return vide('route', 'Le programme est vide', 'Ajoutez vos étapes dans le désordre si vous voulez : elles se rangent seules.', 'ajouter', 'Ajouter une étape');
   const J = []; for (const m of M) { if (J.at(-1)?.j !== m.jour) J.push({ j: m.jour, L: [] }); J.at(-1).L.push(m); }
-  return J.map((j) => `<section class="jour"><h2>${h(maj1(jourTxt(j.j)))}</h2><ol>${j.L.map((m) => ligne(m, m.t <= Date.now() ? 'passe' : m === s.suivant ? 'proch' : '', true)).join('')}</ol></section>`).join('');
+  return (C.alertes(v, Date.now()).length ? `<button class="act plein" data-do="alertes">${ic('cloche')}Alertes de départ</button>` : '') + J.map((j) => `<section class="jour"><h2>${h(maj1(jourTxt(j.j)))}</h2><ol>${j.L.map((m) => ligne(m, m.t <= Date.now() ? 'passe' : m === s.suivant ? 'proch' : '', true)).join('')}</ol></section>`).join('');
 }
 function vueBillets() {
   const B = C.moments(v).filter((m) => m.quoi === 'debut' && (m.e.ref || m.e.pj.length || ['avion', 'bus', 'train'].includes(m.e.type)));
@@ -127,6 +127,7 @@ function feuilleEtape(e, neuf) {
   ouvrir(`<form class="f" data-form="etape" data-saisie>${tete((neuf ? '' : 'Modifier : ') + t.nom)}
     ${e.type === 'miqat' ? `<div class="info">${ic('info')}<div>${h(MOTS.miqat)}</div></div>` : ''}${haut.map(txt).join('')}
     ${quand('d', t.nuit ? 'Arrivée le' : t.sens ? 'Départ le' : 'Date', 'Heure', t.sens ? 'Pays de départ, pour la bonne heure' : 'Pays, pour la bonne heure')}
+    ${e.type in C.AVANCE ? `<div class="bloc"><div class="moitie"><label class="ch">Sur place avant<select name="av">${[...new Set([0, 10, 15, 20, 30, 45, 60, 90, 120, 150, 180, 210, 240, e.av ?? C.AVANCE[e.type]])].sort((a, b) => a - b).map((x) => `<option value="${x}"${x === (e.av ?? C.AVANCE[e.type]) ? ' selected' : ''}>${x ? C.duree(x) : 'Aucune avance'}</option>`).join('')}</select></label><label class="ch">Route, en minutes<input name="rt" type="number" inputmode="numeric" min="0" max="1440" step="1" value="${e.rt ?? ''}" placeholder="Ex. 30"></label></div><p class="note" id="partir"></p></div>` : ''}
     ${t.sens ? quand('f', 'Arrivée le', 'Heure', "Pays d'arrivée") : t.nuit ? `<div class="bloc"><div class="deux"><label class="ch">Départ le<input type="date" name="jf" value="${h(e.jf)}"></label><label class="ch">Heure<input type="time" name="hf" value="${h(e.hf)}"></label></div></div>` : ''}
     <fieldset class="radios"><legend class="etat"><b>Où en est la réservation ?</b></legend>${[['', 'Sans objet'], ...Object.entries(C.ETATS)].map(([k, n]) => `<label><input type="radio" name="etat" value="${k}"${k === e.etat ? ' checked' : ''}><span>${n}</span></label>`).join('')}</fieldset>
     ${bas.map(txt).join('')}<label class="ch">Note<textarea name="note" maxlength="2000">${h(e.note)}</textarea></label>
@@ -134,7 +135,11 @@ function feuilleEtape(e, neuf) {
     <div class="acts"><label class="act">${ic('photo')}Photo ou capture<input type="file" accept="image/*" multiple hidden data-fichier></label><label class="act">${ic('pdf')}PDF<input type="file" accept="application/pdf" multiple hidden data-fichier></label></div>
     ${neuf ? '' : `<div class="pile"><button type="button" class="act plein" data-do="copieetape">Dupliquer</button><button type="button" class="act danger plein" data-do="supetape">Supprimer cette étape</button></div>`}
     <datalist id="lieux">${LIEUX.filter((l) => l.v !== 'miqat').map((l) => `<option value="${h(l.nom)}">`).join('')}</datalist>
-    <div class="bas"><div class="err" hidden></div><button class="act fort plein">Enregistrer</button></div></form>`); vignettes(F);
+    <div class="bas"><div class="err" hidden></div><button class="act fort plein">Enregistrer</button></div></form>`); vignettes(F); quandPartir();
+}
+function quandPartir() {
+  const z = $('#partir', F), f = $('form', F); if (!z) return; const g = (k) => f.elements[k].value, rt = g('rt') === '' ? undefined : Math.round(+g('rt')), d = C.depart({ type: E.type, jd: g('jd'), hd: g('hd'), zd: g('zd'), av: +g('av'), rt }), t = d && C.surPlace(d.partir ?? d.la, g('zd'));
+  z.innerHTML = !d ? "Mettez la date et l'heure de départ : l'appli dira quand partir de la maison ou de l'hôtel." : d.partir ? `<b>Partir à ${t.heure}</b>, ${h(jourTxt(t.jour))}. Prévoyez large : les bouchons ne sont pas comptés.` : `Être sur place à ${t.heure}. Ajoutez le temps de route, avec les bagages, pour savoir quand partir.`;
 }
 /* Une étape neuve reprend le jour et le pays où l'on est arrivé juste avant. */
 function neuve(type, plus = {}) {
@@ -143,6 +148,7 @@ function neuve(type, plus = {}) {
 }
 function lire(form) {
   const d = new FormData(form); for (const k of [...Object.keys(C.TYPES[E.type].champs), 'note', 'jd', 'hd', 'zd', 'jf', 'hf', 'zf', 'etat']) if (d.has(k)) E[k] = d.get(k).trim();
+  if (E.type in C.AVANCE) { E.av = +d.get('av'); const n = Math.round(+d.get('rt')); if (d.get('rt') === '' || !(n >= 0)) delete E.rt; else E.rt = Math.min(1440, n); }
   if (C.TYPES[E.type].nuit) E.zf = E.zd;
   if (['miqat', 'visite'].includes(E.type)) E.gps = E.adresse && E.type === 'visite' ? '' : LIEUX.find((l) => l.nom === E.nom)?.gps || '';
 }
@@ -204,12 +210,21 @@ function feuillePartage() {
   };
   $('#num', F).onchange = () => prep().catch(rate); prep().catch(rate);
 }
+function feuilleAlertes() {
+  const now = Date.now(), L = C.alertes(v, now), tot = L.filter((a) => a.heure < '08:00'); pret = { cal: new File([C.calendrier(L, now)], 'Departs ' + v.nom.replace(/[^\p{L}\p{N} -]/gu, ' ').slice(0, 50) + '.ics', { type: 'text/calendar' }) };
+  ouvrir(`<div class="f">${tete('Alertes de départ')}<p>L'appli ne peut pas sonner quand elle est fermée. Le calendrier du téléphone, lui, le peut&nbsp;: la veille à 20:00, puis 30 minutes avant, et à l'heure de partir.</p>
+    ${tot.length ? `<div class="info">${ic('cloche')}<div><b>Réglez aussi un vrai réveil</b><br>Une alerte de calendrier sonne une seule fois, et peut rester muette en mode silencieux. Départ tôt : ${tot.map((a) => `${h(jourTxt(a.jour, { day: 'numeric', month: 'long' }))} à ${a.heure}`).join(', ')}.</div></div>` : ''}
+    <div class="pile"><button class="act fort plein" data-do="calendrier">${ic('cloche')}Ajouter à mon calendrier</button>${iphone ? `<button class="act plein" data-do="envcal">${ic('envoi')}Rien ne s'ouvre ? Envoyer le fichier</button>` : ''}</div>
+    <p class="note">${iphone ? "Le calendrier affiche les départs : touchez « Tout ajouter ». Sinon, envoyez-vous le fichier par Mail ou enregistrez-le dans Fichiers, puis ouvrez-le." : "Ouvrez le fichier reçu avec votre calendrier. Google Agenda ignore souvent les alertes d'un fichier : utilisez plutôt le bouton « Google Agenda » de chaque départ, puis vérifiez la notification avant d'enregistrer."}</p>
+    <h2>Vos départs</h2>${L.map((a) => `<div class="carte"><p class="hh">${a.heure} <small>${h(maj1(jourTxt(a.jour)))}</small></p><h3>${h(a.titre)}</h3><p class="note">${h(a.texte)}</p>${a.sansRoute ? `<p class="note"><b>Temps de route non indiqué :</b> l'alerte est à l'heure d'être sur place.</p>` : ''}<div class="acts">${a.sansRoute ? `<button class="act" data-etape="${h(a.id)}">${ic('crayon')}Ajouter la route</button>` : ''}${iphone ? '' : `<a class="act" target="_blank" rel="noopener" href="${h(C.lienGoogle(a))}">Google Agenda</a>`}</div></div>`).join('')}
+    <div class="info">${ic('info')}<div>Si vous changez un horaire, ajoutez les alertes à nouveau et supprimez les anciennes du calendrier. Les heures sont enregistrées avec le bon fuseau.</div></div></div>`);
+}
 async function copier(t) { try { await navigator.clipboard.writeText(t); bulle('Copié'); } catch { bulle(t.length < 80 ? t : 'La copie a été refusée.'); } }
 function feuilleOutils() {
   pret = {}; const d = +localStorage.getItem('mes-voyages-sauve') || 0;
   ouvrir(`<div class="f">${tete('Sauvegarde et aide')}<div class="carte"><h3>Sauvegarder tous mes voyages</h3><p class="note">Vos voyages sont seulement dans ce téléphone. S'il est perdu, ou si les données du navigateur sont effacées, ils le sont aussi. Gardez une copie, avec les billets, dans Fichiers, Drive ou un message à vous-même.\n${d ? 'Dernière sauvegarde : ' + new Date(d).toLocaleDateString('fr') : 'Aucune sauvegarde pour le moment.'}</p><div class="acts"><button class="act fort" data-do="sauver" disabled>${ic('envoi')}Sauvegarder</button><button class="act" data-do="recevoir">Restaurer</button></div></div>
     <div class="carte"><h3>Faire connaître l'appli</h3><p class="note">Le lien de l'appli vide, sans vos voyages. iPhone et Android.</p><div class="acts"><button class="act" data-do="envappli">${ic('envoi')}Envoyer l'appli</button></div></div>
-    <div class="carte"><h3>Bon à savoir</h3><p class="note">L'appli n'envoie pas de rappels : pour un vol, mettez aussi une alarme.\nElle fonctionne sans réseau, sauf « Y aller », qui ouvre Waze.\nLes heures sont celles du pays choisi dans chaque étape.</p></div></div>`);
+    <div class="carte"><h3>Bon à savoir</h3><p class="note">L'appli ne sonne pas elle-même : dans Programme, « Alertes de départ » met vos départs dans le calendrier du téléphone. Pour un vol, réglez aussi un vrai réveil.\nElle fonctionne sans réseau, sauf « Y aller », qui ouvre Waze.\nLes heures sont celles du pays choisi dans chaque étape.</p></div></div>`);
   if (V.length) paquet(V, 'Sauvegarde Mes Voyages ' + new Date().toISOString().slice(0, 10)).then((f) => { pret.sauve = f; const b = $('[data-do=sauver]', F); if (b) b.disabled = false; }).catch(rate);
 }
 const feuilleRecevoir = () => ouvrir(`<form class="f" data-form="recevoir">${tete('Ouvrir un voyage reçu')}<label class="ch">Collez le lien reçu<textarea name="lien" placeholder="https://…"></textarea></label><button class="act fort plein">Ouvrir le lien</button><div class="err" hidden></div><h2>Ou un fichier</h2><p class="note">Un voyage envoyé en fichier, ou votre sauvegarde.</p><div class="acts"><label class="act">${ic('recevoir')}Choisir le fichier<input type="file" hidden data-paquet></label></div></form>`);
@@ -239,7 +254,7 @@ async function recevoirFichier(f) {
 /* ---------- Actions ---------- */
 const partager = (d) => navigator.share ? navigator.share(d).catch((e) => { if (e.name !== 'AbortError') copier(d.url); }) : copier(d.url);
 const FAIRE = {
-  retour: () => history.back(), fermer, nouveau: () => feuilleVoyage(), reglages: () => feuilleVoyage(v), ajouter: choisirType, partage: feuillePartage, outils: feuilleOutils, recevoir: feuilleRecevoir,
+  retour: () => history.back(), fermer, nouveau: () => feuilleVoyage(), reglages: () => feuilleVoyage(v), ajouter: choisirType, partage: feuillePartage, outils: feuilleOutils, alertes: feuilleAlertes, calendrier: () => telecharger(pret.cal), envcal: () => envoyerFichier(pret.cal), recevoir: feuilleRecevoir,
   envlien: () => partager({ title: v.nom, text: `Notre voyage : ${v.nom}`, url: pret.lien }), copielien: () => copier(pret.lien), envfichier: () => envoyerFichier(pret.fichier),
   envappli: () => partager({ title: 'Mes Voyages', url: location.origin + location.pathname }), accepter: () => accepter(false), accepter2: () => accepter(true),
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
