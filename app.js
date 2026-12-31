@@ -74,6 +74,9 @@ function voyage() {
 }
 /* Rappel : un voyage rempli, pas terminé, changé depuis la dernière sauvegarde, elle-même vieille d'une semaine ou absente. */
 const aSauver = (L) => { const d = +localStorage.getItem('mes-voyages-sauve') || 0; return Date.now() - d > 7 * 864e5 && L.some(({ x, s }) => x.etapes.length && !s.fini && x.maj > d); };
+/* Android et ordinateur : le navigateur prête sa fenêtre d'installation. L'iPhone ne le fait pas. */
+let invite = null; const invitation = (e) => { invite = e; if (affiche && !v && !F.open) rafraichir(); };
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); invitation(e); }); addEventListener('appinstalled', () => invitation(null));
 function accueil() {
   const now = Date.now(), L = V.map((x) => ({ x, s: C.situer(x, now) })).sort((a, b) => a.s.fini - b.s.fini || (a.s.M[0]?.t || 9e15) - (b.s.M[0]?.t || 9e15));
   const quand = ({ s }) => { if (!s.M.length) return 'À remplir'; if (s.fini) return 'Terminé'; if (!s.avant) return 'En cours'; const r = C.reste(s.suivant.t - now); return `Dans ${r.n} ${r.u}`; };
@@ -82,7 +85,8 @@ function accueil() {
     + abimes.map((x) => { const b = (k, t, c = '') => `<button class="act ${c}" data-abime="${k}" data-id="${h(x.id)}">${t}</button>`; return `<div class="carte abime"><h3>« ${h(nomDe(x))} » ne peut pas s'afficher</h3><p class="note">Ses données sont abîmées, mais toujours dans ce téléphone. Gardez d'abord une copie, puis réparez-le.</p><div class="acts">${b('copie', 'Garder une copie', 'fort')}${b('reparer', 'Réparer')}${b('supprimer', 'Supprimer', 'danger')}</div></div>`; }).join('')
     + (aSauver(L) ? `<div class="info">${ic('info')}<div><b>Pensez à sauvegarder</b><br>Vos voyages sont seulement dans ce téléphone, ${localStorage.getItem('mes-voyages-sauve') ? 'et ils ont changé depuis votre dernière sauvegarde' : 'sans aucune copie'}.<div class="acts"><button class="act fort" data-do="outils">Sauvegarder</button></div></div></div>` : '')
     + `<div class="pile"><button class="act fort plein" data-do="nouveau">${ic('plus')}Nouveau voyage</button><button class="act plein" data-do="recevoir">${ic('recevoir')}Ouvrir un voyage reçu</button></div>`
-    + (installee() ? '' : `<div class="info">${ic('info')}<div><b>À installer avant de commencer</b><br>${iphone ? "Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». Créez ensuite vos voyages depuis l'icône : sur iPhone, l'icône et Safari ne partagent pas leurs données." : "Dans le menu du navigateur : « Installer l'application » ou « Ajouter à l'écran d'accueil »."}</div></div>`);
+    + (installee() ? '' : `<div class="info">${ic('info')}<div>${iphone ? "<b>À installer avant de commencer</b><br>Touchez le bouton Partager, puis « Sur l'écran d'accueil ». Créez ensuite vos voyages depuis l'icône : sur iPhone, l'icône et le navigateur ne partagent pas leurs données. Si ce choix n'apparaît pas, ouvrez ce lien dans Safari."
+      : `<b>Installer l'appli sur votre téléphone</b><br>${invite ? "Elle s'ouvrira depuis une icône, comme les autres." : "Ouvrez le menu du navigateur (⋮ ou ☰), puis touchez « Installer l'application » ou « Ajouter à l'écran d'accueil »."} Vous pouvez aussi l'utiliser ici, sans l'installer.${invite ? `<div class="acts"><button class="act fort" data-do="installer">${ic('recevoir')}Installer</button></div>` : ''}`}</div></div>`);
 }
 const puce = (e) => e.etat ? `<span class="puce ${e.etat}">${C.ETATS[e.etat]}</span>` : '';
 const ouAller = (e, fin) => { const s = C.TYPES[e.type].sens; if (e.gps && !fin) return `ll=${encodeURIComponent(e.gps)}`; const q = !s ? e.adresse || (e.type === 'miqat' ? '' : e.nom) : ['taxi', 'voiture'].includes(e.type) || fin ? e.a : e.de; return q ? 'q=' + encodeURIComponent(q) : ''; };
@@ -319,6 +323,7 @@ const FAIRE = {
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
   supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); jeter(x.etapes.flatMap((e) => e.pj)); canal?.postMessage(1); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
   supetape: async () => { const id = v.id, e = v.etapes.find((y) => y.id === E.id); await changer(id, (y) => { y.etapes = y.etapes.filter((z) => z.id !== e.id); }); jeter(e.pj); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => changer(id, (y) => { y.etapes.push(e); }).then(rendre).catch(rate) }); },
+  installer: async () => { const i = invite; if (!i) return; i.prompt(); await i.userChoice; invitation(null); },
   secours: async () => envoyerFichier(await paquet([...V, ...abimes], 'Secours Mes Voyages', true)),
   copieetape: () => { if (sale) { const z = $('.err', F); z.textContent = "Enregistrez d'abord vos changements, puis dupliquez."; z.hidden = false; return; } lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.saisie; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
 };
