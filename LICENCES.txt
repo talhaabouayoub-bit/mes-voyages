@@ -1,3 +1,11 @@
+Douaa du voyageur (douaa.js, sons/)
+
+- Récitation : Muhammad Jumah pour OpenDua (https://opendua.org), Creative Commons Attribution 4.0 International (CC BY 4.0).
+  https://creativecommons.org/licenses/by/4.0/ - https://opendua.org/licence/audio
+  Modifications : conversion en AAC, volume du second son augmenté.
+- Texte arabe : OpenDua.
+- Phonétique et traduction française : IslamHouse (https://islamhouse.com). Seule la ponctuation a été corrigée.
+
 Liste des aéroports (aeroports.js)
 
 - Aéroports : OurAirports, domaine public. https://ourairports.com/data/

@@ -1,7 +1,8 @@
-import * as C from './coeur.js'; import * as S from './stock.js'; import { LIEUX, VILLES, MOTS, LISTES } from './lieux.js'; import * as P from './propositions.js';
+import * as C from './coeur.js'; import * as S from './stock.js'; import { LIEUX, VILLES, MOTS, LISTES } from './lieux.js'; import * as P from './propositions.js'; import { DOUAA } from './douaa.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app'), barre = $('#barre'), F = $('#feuille');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = {
+  lecture: '<path d="M8 5v14l11-7z"/>', pause: '<path d="M9 5v14M15 5v14"/>',
   avion: '<path d="M21 3 10 14M21 3l-7 18-4-7-7-4z"/>', bus: '<rect x="4" y="4" width="16" height="13" rx="3"/><path d="M4 11h16M8 17v3M16 17v3"/>', train: '<rect x="6" y="3" width="12" height="14" rx="4"/><path d="M6 10h12M9 14h.01M15 14h.01M8 21l2-4M16 21l-2-4"/>',
   taxi: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2M10 7V4h4v3"/>', voiture: '<path d="M3 16v-4l3-5h10l4 5 1 1v3zM3 12h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>', hotel: '<path d="M3 19V6M3 15h18v4M21 15v-2a4 4 0 0 0-4-4h-6v6"/><circle cx="7" cy="11" r="1.8"/>',
   airbnb: '<path d="m3 11 9-7 9 7M5.5 9.5V20h13V9.5M10 20v-6h4v6"/>', miqat: '<path d="M4 21V11a8 8 0 0 1 16 0v10M2.5 21h19M9 21v-7a3 3 0 0 1 6 0v7"/>', visite: '<path d="M12 21s7-6 7-11.5a7 7 0 0 0-14 0C5 15 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.4"/>', autre: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -59,7 +60,7 @@ function entrer(id, o = 'now') { v = V.find((x) => x.id === id); onglet = o; his
 
 /* ---------- Écrans ---------- */
 let affiche = '';
-function rendre() { barre.hidden = !v; app.innerHTML = affiche = v ? voyage() : accueil(); if (v) vignettes(app); }
+function rendre() { if (!v || onglet !== 'faire') taire(); barre.hidden = !v; app.innerHTML = affiche = v ? voyage() : accueil(); if (v) vignettes(app); }
 /* Rafraîchissement automatique : ne touche à rien si rien n'a changé, sinon au seul compte à rebours, et garde la sélection (VoiceOver, clavier). */
 function rafraichir() {
   const n = v ? voyage() : accueil(), R = /(<p class="cpt" id="cpt">)(.*?)<\/p>/; if (n === affiche) return;
@@ -132,8 +133,21 @@ function vueLieux() {
   return `<div class="seg">${Object.entries(VILLES).map(([k, t]) => `<button data-ville="${k}" aria-pressed="${k === ville}">${t}</button>`).join('')}</div><div class="info">${ic('info')}<div>${h(MOTS[ville])}</div></div><h2>${ville === 'miqat' ? 'Où entrer en ihram' : 'Lieux principaux'}</h2>`
     + LIEUX.filter((l) => l.v === ville).map((l) => `<article class="carte"><p class="arabe" lang="ar" dir="rtl">${h(l.ar)}</p><h3>${h(l.nom)}</h3><p class="note">${h(l.d)}</p><div class="acts"><button class="act fort" data-lieu="${l.id}">${ic('plus')}${deja.has(l.nom) ? 'Ajouter encore' : 'Au programme'}</button><a class="act" target="_blank" rel="noopener" href="https://waze.com/ul?ll=${encodeURIComponent(l.gps)}&amp;navigate=yes">${ic('route')}Y aller</a></div></article>`).join('');
 }
+/* Douaa du voyageur : le son vit hors de l'écran, cocher une case ne le coupe pas. */
+let douaaOuverte = false, lu = null; const son = new Audio(); son.preload = 'none';
+const motSon = (id) => lu === id && !son.paused ? `${ic('pause')}Pause` : `${ic('lecture')}${lu === id && son.currentTime > 0 && !son.ended ? 'Reprendre' : 'Écouter'}`;
+const etatSon = () => { for (const b of $$('[data-son]', app)) { const t = motSon(b.dataset.son); if (b.innerHTML !== t) b.innerHTML = t; } };
+const taire = () => { if (!son.paused) son.pause(); };
+for (const e of ['play', 'pause', 'ended']) son.addEventListener(e, etatSon);
+async function ecouter(id) {
+  if (lu === id && !son.paused) return son.pause();
+  if (lu !== id || son.error) { lu = id; son.src = DOUAA.find((d) => d.id === id).son; }
+  try { await son.play(); } catch (e) { if (e.name !== 'AbortError') { console.warn(e); etatSon(); bulle("Le son n'a pas pu être lu."); } }
+}
+app.addEventListener('toggle', (ev) => { if (ev.target.id !== 'douaa') return; douaaOuverte = ev.target.open; if (!douaaOuverte) taire(); }, true);
+const vueDouaa = () => `<details class="carte douaa" id="douaa"${douaaOuverte ? ' open' : ''}><summary><span>Douaa du voyageur</span>${ic('retour')}</summary>${DOUAA.map((d) => `<section><h3>${h(d.titre)}</h3><p class="note">${h(d.quand)}</p><button class="act fort" data-son="${d.id}">${motSon(d.id)}</button><p class="arabe" lang="ar" dir="rtl">${h(d.ar)}</p><h4>Phonétique</h4><p class="phon">${h(d.ph)}</p><h4>Traduction</h4><p>${h(d.fr)}</p><p class="note">${h(d.ref)}</p></section>`).join('')}<p class="note">Récitation : Muhammad Jumah pour <a href="https://opendua.org/licence/audio" target="_blank" rel="noopener">OpenDua, CC BY 4.0</a>, volume ajusté. Phonétique et traduction : IslamHouse.</p></details>`;
 function vueFaire() {
-  return `<h2>À préparer</h2><div class="carte">${v.liste.map((x) => `<div class="coche"><label><input type="checkbox" data-coche="${h(x.id)}"${x.fait ? ' checked' : ''}><span>${h(x.t)}</span></label><button data-oteliste="${h(x.id)}" aria-label="Retirer : ${h(x.t)}">${ic('fermer')}</button></div>`).join('') || '<p class="note">La liste est vide.</p>'}</div><form class="ligne" data-form="liste"><input name="t" maxlength="200" placeholder="Ajouter à la liste" aria-label="Ajouter à la liste" autocomplete="off"><button class="act fort" aria-label="Ajouter">${ic('plus')}</button></form>`;
+  return `<h2>À préparer</h2>${vueDouaa()}<div class="carte">${v.liste.map((x) => `<div class="coche"><label><input type="checkbox" data-coche="${h(x.id)}"${x.fait ? ' checked' : ''}><span>${h(x.t)}</span></label><button data-oteliste="${h(x.id)}" aria-label="Retirer : ${h(x.t)}">${ic('fermer')}</button></div>`).join('') || '<p class="note">La liste est vide.</p>'}</div><form class="ligne" data-form="liste"><input name="t" maxlength="200" placeholder="Ajouter à la liste" aria-label="Ajouter à la liste" autocomplete="off"><button class="act fort" aria-label="Ajouter">${ic('plus')}</button></form>`;
 }
 const vide = (i, t, d, a, b) => `<div class="carte vide">${ic(i)}<h2>${t}</h2><p>${d}</p><button class="act fort" data-do="${a}">${ic('plus')}${b}</button></div>`;
 
@@ -394,7 +408,7 @@ document.addEventListener('click', (ev) => {
     if (d.onglet) { onglet = d.onglet; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }
     if (d.type) feuilleEtape(neuve(d.type), true); if (d.etape) feuilleEtape(v.etapes.find((e) => e.id === d.etape));
     if (d.lieu) { const l = LIEUX.find((x) => x.id === d.lieu); feuilleEtape(neuve(l.v === 'miqat' ? 'miqat' : 'visite', { nom: l.nom, gps: l.gps }), true); }
-    if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj);
+    if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj); if (d.son) return ecouter(d.son);
     if (d.otepj) { lire($('form', F)); E.pj = E.pj.filter((x) => x !== d.otepj); sale = true; $('#pjs', F).innerHTML = pjs(E, 1); vignettes(F); }
     if (d.oteliste) { const id = v.id, i = v.liste.findIndex((x) => x.id === d.oteliste), x = v.liste[i]; return changer(id, (y) => { y.liste = y.liste.filter((z) => z.id !== x.id); }).then(() => { rendre(); bulle('Retiré', { t: 'Annuler', f: () => changer(id, (y) => { y.liste.splice(i, 0, x); }).then(rendre).catch(rate) }); }); }
   }).catch(rate);
