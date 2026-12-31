@@ -44,6 +44,7 @@ export function depart(e) {
 }
 export const duree = (m) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ' ' + String(m % 60).padStart(2, '0') : ''}`);
 const partirPour = (e) => (e.de ? 'Partir pour ' + e.de : 'Partir prendre : ' + TYPES[e.type].nom.toLowerCase());
+const etreLa = (e) => 'Être sur place\u00a0: ' + (e.de || TYPES[e.type].nom);
 const vaA = (e) => (e.de || '?') + ' → ' + (e.a || '?');
 export function titre(e) {
   const T = TYPES[e.type];
@@ -57,30 +58,37 @@ export function zoneLe(v, jour, heure) {
   let z = P[0].z; for (const p of P) if (p.t <= instant(jour, heure, p.z)) z = p.z; return z;
 }
 export const nomPays = (z) => PAYS.find((p) => p[0] === z)?.[1] || String(z).split('/').at(-1).replace(/_/g, ' ');
-/* Quitter un logement sans heure : à midi, ou au premier départ du jour s'il est plus tôt. Jamais avant l'arrivée. */
+/* Quitter un logement sans heure : à midi, ou au premier départ du jour s'il est plus tôt. */
 function sortie(v, e) {
   if (e.hf) return instant(e.jf, e.hf, e.zf); const L = [instant(e.jf, '12:00', e.zf)];
-  for (const x of v.etapes) if (TYPES[x.type].sens && x.hd) { const p = depart(x)?.partir, d = instant(x.jd, x.hd, x.zd); if (p && surPlace(p, x.zd).jour === e.jf) L.push(p); else if (x.jd === e.jf) L.push(d); }
-  return Math.max(Math.min(...L), e.jd === e.jf ? instant(e.jd, e.hd, e.zd) : 0);
+  for (const x of v.etapes) if (TYPES[x.type].sens && x.hd) { const p = depart(x), t = [p?.partir, p?.la, instant(x.jd, x.hd, x.zd)].find((y) => y && surPlace(y, x.zd).jour === e.jf); if (t) L.push(t); }
+  return Math.min(...L);
 }
 /* Un billet a servi : arrivée passée, ou jour passé sans heure d'arrivée. Un logement sans date de sortie reste utile. */
 export const servi = (e, now) => (e.jf ? instant(e.jf, e.hf, e.zf) : TYPES[e.type].nuit ? Infinity : instant(e.jd, '', e.zd)) <= now;
 /* Tous les moments du voyage, dans l'ordre réel : départs, arrivées, entrées et sorties de logement. */
+const RANG = { fin: 0, partir: 1, place: 2, debut: 3 };
 export function moments(v) {
   const M = [];
   for (const e of v.etapes) {
     const T = TYPES[e.type], base = { e, id: e.id }, p = depart(e);
     if (p?.partir) M.push({ ...base, quoi: 'partir', t: p.partir, ...surPlace(p.partir, e.zd), zone: e.zd, titre: partirPour(e), note: `Être sur place à ${surPlace(p.la, e.zd).heure}, soit ${duree(p.av)} avant. Route : ${duree(e.rt)}.` });
-    M.push({ ...base, quoi: 'debut', t: instant(e.jd, e.hd, e.zd), jour: e.jd, heure: e.hd, zone: e.zd, titre: T.nuit ? 'Arrivée : ' + titre(e) : titre(e) });
-    if (e.jf && (T.sens || T.nuit)) M.push({ ...base, quoi: 'fin', t: T.nuit ? sortie(v, e) : instant(e.jf, e.hf, e.zf), jour: e.jf, heure: e.hf, zone: e.zf, titre: T.nuit ? 'Quitter : ' + titre(e) : 'Arrivée : ' + (e.a || T.nom) });
+    if (p?.av) M.push({ ...base, quoi: 'place', t: p.la, ...surPlace(p.la, e.zd), zone: e.zd, titre: etreLa(e), note: `Départ à ${e.hd}.` });
+    const d = instant(e.jd, e.hd, e.zd); let f = e.jf && (T.sens || T.nuit) ? (T.nuit ? sortie(v, e) : instant(e.jf, e.hf, e.zf)) : null;
+    /* Une heure manque : l'autre sert de limite, jamais « arrivé » avant « parti ». */
+    if (f !== null && e.hd && !e.hf) f = Math.max(f, d + 60000);
+    M.push({ ...base, quoi: 'debut', t: f !== null && !e.hd ? Math.min(d, f - 60000) : d, jour: e.jd, heure: e.hd, zone: e.zd, titre: T.nuit ? 'Arrivée : ' + titre(e) : titre(e) });
+    if (f !== null) M.push({ ...base, quoi: 'fin', t: f, jour: e.jf, heure: e.hf, zone: e.zf, titre: T.nuit ? 'Quitter : ' + titre(e) : 'Arrivée : ' + (e.a || T.nom) });
   }
-  return M.sort((a, b) => a.t - b.t || ({ fin: 0, partir: 1, debut: 2 }[a.quoi] - { fin: 0, partir: 1, debut: 2 }[b.quoi]));
+  return M.sort((a, b) => a.t - b.t || RANG[a.quoi] - RANG[b.quoi]);
 }
 export function situer(v, now) {
   const M = moments(v), i = M.findIndex((m) => m.t > now);
   /* En route : un trajet commencé et pas fini, même si un miqat tombe pendant le vol. */
-  const enRoute = M.some((m) => m.quoi === 'fin' && TYPES[m.e.type].sens && m.t > now && instant(m.e.jd, m.e.hd, m.e.zd) <= now);
-  return { M, suivant: i < 0 ? null : M[i], dernier: i < 0 ? M.at(-1) : M[i - 1], avant: i === 0, fini: M.length > 0 && i < 0, enRoute };
+  const enRoute = M.some((m) => m.quoi === 'fin' && TYPES[m.e.type].sens && m.t > now && M.some((d) => d.id === m.id && d.quoi === 'debut' && d.t <= now));
+  /* Logement sans date de sortie, et aucun trajet ni logement après : on y est encore. Au bout de 30 jours, on considère le voyage fini. */
+  const der = M.filter((m) => m.quoi === 'debut' && (TYPES[m.e.type].nuit || TYPES[m.e.type].sens)).at(-1), sejour = i < 0 && der && TYPES[der.e.type].nuit && !der.e.jf && now - der.t < 30 * 864e5 ? der : null;
+  return { M, suivant: i < 0 ? null : M[i], dernier: i < 0 ? M.at(-1) : M[i - 1], avant: i === 0, sejour, fini: M.length > 0 && i < 0 && !sejour, enRoute };
 }
 export function reste(ms) {
   const m = Math.max(0, Math.ceil(ms / 60000)), j = Math.floor(m / 1440), h = Math.floor(m / 60);
@@ -94,6 +102,7 @@ export function verifier(e) {
   const T = TYPES[e.type];
   if (T.champs.nom && !e.nom) return `Il manque : ${T.champs.nom.toLowerCase()}.`;
   if (T.sens && !e.de && !e.a) return "Indiquez au moins le départ ou l'arrivée.";
+  if (e.type === 'avion' && e.zf === '') return "Choisissez le pays d'arrivée, pour la bonne heure.";
   if (Number.isInteger(e.rt) && e.rt > 0 && e.type in AVANCE && !e.hd) return "Il manque l'heure de départ, pour calculer quand partir.";
   if (e.hf && !e.jf) return T.nuit ? 'Il manque la date de départ.' : "Il manque la date d'arrivée.";
   if (e.jf && (e.hd && e.hf ? instant(e.jf, e.hf, e.zf) <= instant(e.jd, e.hd, e.zd) : e.jf < e.jd)) return T.nuit ? "Le départ est avant l'arrivée." : "L'arrivée est avant le départ. Vérifiez aussi les pays.";
@@ -105,11 +114,15 @@ const tx = (x, n = 300) => (typeof x === 'string' ? x : '').slice(0, n), idOk = 
 const mn = (x) => (Number.isInteger(x) && x >= 0 && x <= 1440 ? x : undefined);
 const jr = (x) => { if (!/^\d{4}-\d\d-\d\d$/.test(x || '')) return ''; const d = new Date(x + 'T00:00Z'); return !isNaN(d) && d.toISOString().startsWith(x) ? x : ''; };
 const hr = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : '');
+/* Type ajouté par une version plus récente : l'étape est gardée en « Autre », avec un mot, au lieu de disparaître. */
+const connu = (e) => (e && typeof e.type === 'string' && !Object.hasOwn(TYPES, e.type) && /^[a-z]{2,20}$/.test(e.type) ? { ...e, type: 'autre', nom: tx(e.nom) || [e.de, e.a].map((x) => tx(x, 140)).filter(Boolean).join(' → ') || e.type, note: `Étape « ${e.type} » : mettez l'appli à jour, puis demandez le voyage à nouveau.\n${tx(e.note, 1800)}`.trim() } : e);
+/* Jours entre le départ et l'arrivée d'un trajet. */
+export const jours = (e) => (e.jf ? Math.round((Date.parse(e.jf) - Date.parse(e.jd)) / 864e5) : 0);
 export function nettoyer(v) {
   if (!v || typeof v !== 'object' || !Array.isArray(v.etapes)) throw Error("Ce n'est pas un voyage de l'appli.");
   return { id: idOk(v.id), nom: tx(v.nom, 80) || 'Voyage', genre: v.genre === 'omra' ? 'omra' : 'voyage', teinte: TEINTES.includes(v.teinte) ? v.teinte : 'nuit', maj: Number(v.maj) || Date.now(), masque: !!v.masque,
     ...(Array.isArray(v.recus) ? { recus: v.recus.filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 1000) } : {}), ...(Number(v.majRecue) > 0 ? { majRecue: Number(v.majRecue) } : {}),
-    etapes: v.etapes.slice(0, 300).filter((e) => e && TYPES[e.type] && Object.hasOwn(TYPES, e.type) && jr(e.jd)).map((e) => {
+    etapes: v.etapes.slice(0, 300).map(connu).filter((e) => e && TYPES[e.type] && Object.hasOwn(TYPES, e.type) && jr(e.jd)).map((e) => {
       const o = { id: idOk(e.id), type: e.type, jd: jr(e.jd), hd: hr(e.hd), zd: zoneOk(e.zd) ? e.zd : 'Europe/Paris', jf: jr(e.jf), hf: hr(e.hf), zf: zoneOk(e.zf) ? e.zf : zoneOk(e.zd) ? e.zd : 'Europe/Paris', etat: Object.hasOwn(ETATS, e.etat) ? e.etat : '', gps: /^-?\d{1,2}\.\d{1,7},-?\d{1,3}\.\d{1,7}$/.test(e.gps || '') ? e.gps : '' };
       for (const c of TEXTES) if (e[c]) o[c] = tx(e[c], c === 'note' || c === 'acces' ? 2000 : 300);
       for (const c of ['av', 'rt']) if (mn(e[c]) !== undefined) o[c] = e[c];
@@ -172,7 +185,7 @@ export function alertes(v, now) {
     if (!TYPES[e.type].sens || !e.jd || !e.hd) continue;
     const p = depart(e), debut = instant(e.jd, e.hd, e.zd), t = p ? p.partir ?? p.la : debut; if (t <= now) continue;
     const lieu = e.de || '', quoi = `${TYPES[e.type].nom} ${titre(e)} à ${e.hd} (heure locale, ${nomPays(e.zd)})`;
-    L.push({ id: e.id, e, t, fin: Math.max(debut, t + 15 * 60000), ...surPlace(t, e.zd), zone: e.zd, lieu, sansRoute: !!p && !p.partir, titre: !p ? `Départ : ${titre(e)}` : p.partir ? partirPour(e) : `Être sur place : ${lieu || TYPES[e.type].nom}`, texte: quoi + (p ? `. Être sur place à ${surPlace(p.la, e.zd).heure}.` : '.') });
+    L.push({ id: e.id, e, t, fin: Math.max(debut, t + 15 * 60000), ...surPlace(t, e.zd), zone: e.zd, lieu, sansRoute: !!p && !p.partir, titre: !p ? `Départ : ${titre(e)}` : p.partir ? partirPour(e) : etreLa(e), texte: quoi + (p ? `. Être sur place à ${surPlace(p.la, e.zd).heure}.` : '.') });
   }
   return L.sort((a, b) => a.t - b.t);
 }

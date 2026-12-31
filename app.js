@@ -25,7 +25,12 @@ const rate = (e) => { console.error(e); bulle(e?.name === 'QuotaExceededError' ?
 const canal = typeof BroadcastChannel === 'function' ? new BroadcastChannel('mes-voyages') : null;
 function ranger(x) { const i = V.findIndex((y) => y.id === x.id); if (i < 0) V.push(x); else V[i] = x; if (v?.id === x.id) v = x; canal?.postMessage(1); navigator.storage?.persist?.().catch(() => {}); return x; }
 async function garder(x) { x.maj = Date.now(); await S.garder(x); return ranger(x); }
-const changer = async (id, f) => ranger(await S.changer(id, (y) => { const r = f(y) || y; r.maj = Date.now(); return r; }));
+/* `date` faux : le programme n'a pas changé (case cochée), la date qui sert à comparer les envois ne bouge pas. */
+const changer = async (id, f, date = true) => ranger(await S.changer(id, (y) => { const r = f(y) || y; if (date) r.maj = Date.now(); return r; }));
+/* Billets à effacer : notés d'abord, effacés une fois le délai « Annuler » passé, ou au prochain démarrage. */
+const CLE = 'mes-voyages-a-effacer', aEffacer = () => { try { const L = JSON.parse(localStorage.getItem(CLE)); return Array.isArray(L) ? L : []; } catch { return []; } };
+async function effacer() { const L = aEffacer(); if (!L.length) return; await S.oterFichiers(L); localStorage.setItem(CLE, JSON.stringify(aEffacer().filter((x) => !L.includes(x)))); }
+function jeter(ids) { if (!ids.length) return; localStorage.setItem(CLE, JSON.stringify([...aEffacer(), ...ids])); setTimeout(() => effacer().catch(console.error), 9000); }
 async function relire() { V = await S.tous(); if (v) { const x = V.find((y) => y.id === v.id); if (x || !F.open) v = x || null; } if (!F.open && !$('input:focus')) rafraichir(); }
 if (canal) canal.onmessage = () => relire().catch(rate);
 
@@ -62,11 +67,14 @@ function voyage() {
   return `<header class="haut"><button class="rond" data-do="retour" aria-label="Tous mes voyages">${ic('retour')}</button><div class="grow"><p>${h(v.nom)}</p><small>${h(plage(v))}</small></div><button class="rond" data-do="partage" aria-label="Partager ce voyage">${ic('envoi')}</button><button class="rond" data-do="reglages" aria-label="Modifier le voyage">${ic('points')}</button></header>`
     + { now: vueNow, prog: vueProg, billets: vueBillets, lieux: vueLieux, faire: vueFaire }[onglet]() + (onglet === 'prog' || onglet === 'now' && v.etapes.length ? `<button class="act plus" data-do="ajouter">${ic('plus')}Étape</button>` : '');
 }
+/* Rappel : un voyage rempli, pas terminé, changé depuis la dernière sauvegarde, elle-même vieille d'une semaine ou absente. */
+const aSauver = (L) => { const d = +localStorage.getItem('mes-voyages-sauve') || 0; return Date.now() - d > 7 * 864e5 && L.some(({ x, s }) => x.etapes.length && !s.fini && x.maj > d); };
 function accueil() {
   const now = Date.now(), L = V.map((x) => ({ x, s: C.situer(x, now) })).sort((a, b) => a.s.fini - b.s.fini || (a.s.M[0]?.t || 9e15) - (b.s.M[0]?.t || 9e15));
   const quand = ({ s }) => { if (!s.M.length) return 'À remplir'; if (s.fini) return 'Terminé'; if (!s.avant) return 'En cours'; const r = C.reste(s.suivant.t - now); return `Dans ${r.n} ${r.u}`; };
   return `<header class="haut"><div class="grow"><h1>Mes Voyages</h1></div><button class="rond" data-do="outils" aria-label="Sauvegarde et aide">${ic('points')}</button></header>`
     + (L.length ? L.map((l) => `<button class="couv t-${l.x.teinte}" data-voyage="${h(l.x.id)}">${deco(l.x)}<span class="quand">${quand(l)}</span><h2>${h(l.x.nom)}</h2><p>${h(plage(l.x))}</p></button>`).join('') : `<div class="carte vide">${ic('avion')}<h2>Votre premier voyage</h2><p>Ajoutez vos trajets, vos logements et vos billets au fur et à mesure. Tout reste lisible sans réseau.</p></div>`)
+    + (aSauver(L) ? `<div class="info">${ic('info')}<div><b>Pensez à sauvegarder</b><br>Vos voyages sont seulement dans ce téléphone, ${localStorage.getItem('mes-voyages-sauve') ? 'et ils ont changé depuis votre dernière sauvegarde' : 'sans aucune copie'}.<div class="acts"><button class="act fort" data-do="outils">Sauvegarder</button></div></div></div>` : '')
     + `<div class="pile"><button class="act fort plein" data-do="nouveau">${ic('plus')}Nouveau voyage</button><button class="act plein" data-do="recevoir">${ic('recevoir')}Ouvrir un voyage reçu</button></div>`
     + (installee() ? '' : `<div class="info">${ic('info')}<div><b>À installer avant de commencer</b><br>${iphone ? "Dans Safari : bouton Partager, puis « Sur l'écran d'accueil ». Créez ensuite vos voyages depuis l'icône : sur iPhone, l'icône et Safari ne partagent pas leurs données." : "Dans le menu du navigateur : « Installer l'application » ou « Ajouter à l'écran d'accueil »."}</div></div>`);
 }
@@ -87,19 +95,20 @@ function vueNow() {
   const s = C.situer(v, Date.now()), m = s.suivant;
   if (!s.M.length) return vide('avion', 'Ajoutez votre première étape', "Un vol, un bus, un hôtel : commencez par ce que vous connaissez. L'appli range tout dans l'ordre.", 'ajouter', 'Ajouter une étape');
   const cl = `heros t-${v.teinte}`;
+  if (s.sejour) { const e = s.sejour.e; return `<section class="${cl}">${deco(v)}<p class="sur">${h(v.nom)}</p><p class="cpt">Vous êtes sur place</p><div class="souche"><h1>${h(C.titre(e))}</h1>${details(e) ? `<p class="note">${h(details(e))}</p>` : ''}${refs(e)}${boutons(e)}</div></section><div class="info">${ic('info')}<div>Rien n'est prévu ensuite. Ajoutez votre retour, ou la date de départ de ce logement.</div></div>`; }
   if (!m) return `<section class="${cl}">${deco(v)}<p class="sur">${h(v.nom)}</p><h1>Voyage terminé</h1><p class="cpt">${v.genre === 'omra' ? "Qu'Allah accepte votre Omra ou votre Hajj." : 'Bon retour.'}</p></section>`;
-  const r = C.reste(m.t - Date.now()), suite = s.M.slice(s.M.indexOf(m) + 1, s.M.indexOf(m) + 5), af = v.liste.filter((x) => !x.fait).length, fin = m.quoi === 'fin', pt = m.quoi === 'partir', dt = pt ? m.note : details(m.e);
-  return `<section class="${cl}">${deco(v)}<p class="sur">${pt ? 'Il faut partir dans' : s.avant ? 'Départ dans' : s.enRoute ? (fin && C.TYPES[m.e.type].sens ? 'En route, arrivée dans' : 'En route, prochaine étape dans') : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
+  const r = C.reste(m.t - Date.now()), suite = s.M.slice(s.M.indexOf(m) + 1, s.M.indexOf(m) + 5), af = v.liste.filter((x) => !x.fait).length, fin = m.quoi === 'fin', pt = m.quoi === 'partir', pl = m.quoi === 'place', dt = pt || pl ? m.note : details(m.e);
+  return `<section class="${cl}">${deco(v)}<p class="sur">${pt ? 'Il faut partir dans' : pl ? 'Être sur place dans' : s.avant || !s.enRoute && m.quoi === 'debut' && C.TYPES[m.e.type].sens ? 'Départ dans' : s.enRoute ? (fin && C.TYPES[m.e.type].sens ? 'En route, arrivée dans' : 'En route, prochaine étape dans') : 'Prochaine étape dans'}</p><p class="cpt" id="cpt"><b>${r.n}</b> ${r.u}</p>
     <div class="souche"><p class="hh">${h(heure(m))} <small>${h(maj1(jourTxt(m.jour)))}</small> ${fin ? '' : puce(m.e)}</p><h1>${h(m.titre)}</h1>${dt ? `<p class="note">${h(dt)}</p>` : ''}${pt ? '' : refs(m.e)}${boutons(m.e, { fin })}</div></section>
     ${af && s.avant ? `<div class="pile"><button class="act plein" data-onglet="faire">${ic('liste')}${af} chose${af > 1 ? 's' : ''} à préparer</button></div>` : ''}
     ${suite.length ? `<h2>Ensuite</h2><ol class="jour">${suite.map((x) => ligne(x, '')).join('')}</ol>` : ''}`;
 }
-const ligne = (m, cl, tout) => `<li class="${cl}"><span class="pic">${ic(m.quoi === 'partir' ? 'cloche' : m.e.type)}</span><div class="corps"><button data-etape="${h(m.e.id)}" aria-label="Modifier : ${h(m.titre)}"><p class="hh">${h(heure(m))}${tout ? '' : ` <small>${h(jourTxt(m.jour, { weekday: 'short', day: 'numeric', month: 'short' }))}</small>`} ${m.quoi === 'debut' ? puce(m.e) : ''}</p><h3>${h(m.titre)}</h3>${m.note ? `<p class="note">${h(m.note)}</p>` : ''}${tout && m.quoi === 'debut' ? `${m.e.jf && C.TYPES[m.e.type].sens ? `<p class="note">Arrivée ${h(m.e.hf || '')}${m.e.jf !== m.e.jd ? ' le ' + h(jourTxt(m.e.jf)) : ''}${m.e.zf !== m.e.zd ? ', heure locale' : ''}</p>` : ''}${details(m.e) ? `<p class="note">${h(details(m.e))}</p>` : ''}` : ''}</button>${tout && m.quoi === 'debut' ? refs(m.e) + boutons(m.e) : ''}</div></li>`;
+const ligne = (m, cl, tout) => `<li class="${cl}"><span class="pic">${ic(['partir', 'place'].includes(m.quoi) ? 'cloche' : m.e.type)}</span><div class="corps"><button data-etape="${h(m.e.id)}"><p class="hh">${h(heure(m))}${tout ? '' : ` <small>${h(jourTxt(m.jour, { weekday: 'short', day: 'numeric', month: 'short' }))}</small>`} ${m.quoi === 'debut' ? puce(m.e) : ''}</p><h3>${h(m.titre)}</h3>${m.note ? `<p class="note">${h(m.note)}</p>` : ''}${tout && m.quoi === 'debut' ? `${C.depart(m.e)?.av ? `<p class="note">Être sur place à ${C.surPlace(C.depart(m.e).la, m.e.zd).heure}</p>` : ''}${m.e.jf && C.TYPES[m.e.type].sens ? `<p class="note">Arrivée ${h(m.e.hf || '')}${m.e.jf !== m.e.jd ? ' le ' + h(jourTxt(m.e.jf)) : ''}${m.e.zf !== m.e.zd ? ', heure locale' : ''}</p>` : ''}${details(m.e) ? `<p class="note">${h(details(m.e))}</p>` : ''}` : ''}<span class="lu"> Modifier</span></button>${tout && m.quoi === 'debut' ? refs(m.e) + boutons(m.e) : ''}</div></li>`;
 function vueProg() {
-  const s = C.situer(v, Date.now()), M = s.M.filter((m) => m.quoi !== 'fin' || C.TYPES[m.e.type].nuit);
+  const s = C.situer(v, Date.now()), M = s.M.filter((m) => m.quoi !== 'place' && (m.quoi !== 'fin' || C.TYPES[m.e.type].nuit)), proch = M.find((m) => m.t > Date.now());
   if (!M.length) return vide('route', 'Le programme est vide', 'Ajoutez vos étapes dans le désordre si vous voulez : elles se rangent seules.', 'ajouter', 'Ajouter une étape');
   const J = []; for (const m of M) { if (J.at(-1)?.j !== m.jour) J.push({ j: m.jour, L: [] }); J.at(-1).L.push(m); }
-  return (C.alertes(v, Date.now()).length ? `<button class="act plein" data-do="alertes">${ic('cloche')}Alertes de départ</button>` : '') + J.map((j) => `<section class="jour"><h2>${h(maj1(jourTxt(j.j)))}</h2><ol>${j.L.map((m) => ligne(m, m.t <= Date.now() ? 'passe' : m === s.suivant ? 'proch' : '', true)).join('')}</ol></section>`).join('');
+  return (C.alertes(v, Date.now()).length ? `<button class="act plein" data-do="alertes">${ic('cloche')}Alertes de départ</button>` : '') + J.map((j) => `<section class="jour"><h2>${h(maj1(jourTxt(j.j)))}</h2><ol>${j.L.map((m) => ligne(m, m.t <= Date.now() ? 'passe' : m === proch ? 'proch' : '', true)).join('')}</ol></section>`).join('');
 }
 function vueBillets() {
   const B = C.moments(v).filter((m) => m.quoi === 'debut' && (m.e.ref || m.e.pj.length || ['avion', 'bus', 'train'].includes(m.e.type)));
@@ -130,12 +139,12 @@ function feuilleVoyage(x) {
 }
 const choisirType = () => ouvrir(`<div class="f">${tete('Ajouter une étape')}<div class="choix">${Object.entries(C.TYPES).filter(([k]) => k !== 'miqat' || v.genre === 'omra').map(([k, t]) => `<button data-type="${k}">${ic(k)}${t.nom}</button>`).join('')}</div></div>`);
 function options(z) {
-  const connus = new Set(C.PAYS.map((p) => p[0])), autres = (Intl.supportedValuesOf?.('timeZone') || []).filter((x) => !connus.has(x)); if (!connus.has(z) && !autres.includes(z)) autres.unshift(z);
-  const o = (k, t) => `<option value="${h(k)}"${k === z ? ' selected' : ''}>${h(t)}</option>`; return C.PAYS.map((p) => o(...p)).join('') + `<optgroup label="Autres villes">${autres.map((x) => o(x, x.replace(/_/g, ' ').replace('/', ' : '))).join('')}</optgroup>`;
+  const connus = new Set(['', ...C.PAYS.map((p) => p[0])]), autres = (Intl.supportedValuesOf?.('timeZone') || []).filter((x) => !connus.has(x)); if (!connus.has(z) && !autres.includes(z)) autres.unshift(z);
+  const o = (k, t) => `<option value="${h(k)}"${k === z ? ' selected' : ''}>${h(t)}</option>`; return (z ? '' : o('', 'Choisir')) + C.PAYS.map((p) => o(...p)).join('') + `<optgroup label="Autres villes">${autres.map((x) => o(x, x.replace(/_/g, ' ').replace('/', ' : '))).join('')}</optgroup>`;
 }
 let E = null; /* étape en cours de saisie */
 function feuilleEtape(e, neuf) {
-  E = structuredClone(e); E.neuf = !!neuf; const t = C.TYPES[e.type], L = t.champs, txt = (k) => {
+  E = structuredClone(e); E.neuf = !!neuf; E.saisie ??= { jd: e.jd }; const t = C.TYPES[e.type], L = t.champs, txt = (k) => {
     if (e.type === 'miqat' && k === 'nom') return `<label class="ch">Miqat<select name="nom"><option value="">Choisir</option>${LIEUX.filter((l) => l.v === 'miqat').map((l) => `<option${l.nom === e.nom ? ' selected' : ''}>${h(l.nom)}</option>`).join('')}</select></label>`;
     return `<label class="ch">${h(L[k])}${k === 'acces' ? `<textarea name="acces" maxlength="2000">${h(e.acces)}</textarea>` : `<input name="${k}" maxlength="300" value="${h(e[k])}" autocomplete="off"${k === 'tel' ? ' type="tel" inputmode="tel"' : ''}${k === 'nom' && e.type === 'visite' ? ' list="lieux"' : ''}>`}</label>`;
   }, quand = (s, tj, th, tz) => `<div class="bloc"><div class="deux"><label class="ch">${tj}<input type="date" name="j${s}" value="${h(e['j' + s])}"></label><label class="ch">${th}<input type="time" name="h${s}" value="${h(e['h' + s])}"></label></div><label class="ch">${tz}<select name="z${s}">${options(e['z' + s])}</select></label></div>`;
@@ -160,12 +169,13 @@ function quandPartir() {
 /* Une étape neuve reprend le jour et le pays où l'on est arrivé juste avant. */
 function neuve(type, plus = {}) {
   const d = C.moments(v).at(-1), z = C.zoneLe(v, d?.jour, ''), omra = v.genre === 'omra' && ['miqat', 'visite'].includes(type);
-  return { id: C.nouvelId(), type, jd: d?.jour || '', hd: '', zd: omra ? 'Asia/Riyadh' : z, jf: '', hf: '', zf: omra ? 'Asia/Riyadh' : z, etat: '', gps: '', pj: [], pays: omra ? '' : 'auto', ...plus };
+  return { id: C.nouvelId(), type, jd: d?.jour || '', hd: '', zd: omra ? 'Asia/Riyadh' : z, jf: '', hf: '', zf: omra ? 'Asia/Riyadh' : type === 'avion' ? '' : z, etat: '', gps: '', pj: [], saisie: { zd: !omra, zf: type !== 'avion', jd: d?.jour || '' }, ...plus };
 }
-/* Tant que la personne n'a pas choisi le pays elle-même, il suit la date et l'heure. `pays` ne vit que pendant la saisie. */
+/* `saisie` ne vit que pendant la saisie : pays encore proposés par l'appli (zd, zf), dernière date de départ (jd), arrivée choisie à la main (jf).
+   Le pays suit la date et l'heure tant que la personne ne l'a pas choisi. Celui d'arrivée suit le départ, sauf en avion, où il faut le choisir. */
 function proposerPays(f) {
-  if (E?.pays !== 'auto' || !f.elements.zd) return; const z = C.zoneLe(v, f.elements.jd.value, f.elements.hd.value);
-  for (const k of ['zd', 'zf']) if (f.elements[k]) { if (![...f.elements[k].options].some((o) => o.value === z)) f.elements[k].add(new Option(C.nomPays(z), z)); f.elements[k].value = z; } quandPartir();
+  const s = E?.saisie; if (!s || !f.elements.zd) return; const z = s.zd ? C.zoneLe(v, f.elements.jd.value, f.elements.hd.value) : f.elements.zd.value;
+  for (const k of ['zd', 'zf']) if (s[k] && f.elements[k]) { if (![...f.elements[k].options].some((o) => o.value === z)) f.elements[k].add(new Option(C.nomPays(z), z)); f.elements[k].value = z; } quandPartir();
 }
 function lire(form) {
   const d = new FormData(form); for (const k of [...Object.keys(C.TYPES[E.type].champs), 'note', 'jd', 'hd', 'zd', 'jf', 'hf', 'zf', 'etat']) if (d.has(k)) E[k] = d.get(k).trim();
@@ -290,16 +300,16 @@ const FAIRE = {
   envlien: () => partager({ title: v.nom, text: `Notre voyage : ${v.nom}`, url: pret.lien }), copielien: () => copier(pret.lien), envfichier: () => envoyerFichier(pret.fichier),
   envappli: () => partager({ title: 'Mes Voyages', url: location.origin + location.pathname }), accepter: () => accepter(false), accepter2: () => accepter(true),
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
-  supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); canal?.postMessage(1); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
-  supetape: async () => { const id = v.id, e = v.etapes.find((y) => y.id === E.id); await changer(id, (y) => { y.etapes = y.etapes.filter((z) => z.id !== e.id); }); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => changer(id, (y) => { y.etapes.push(e); }).then(rendre).catch(rate) }); },
+  supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); jeter(x.etapes.flatMap((e) => e.pj)); canal?.postMessage(1); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
+  supetape: async () => { const id = v.id, e = v.etapes.find((y) => y.id === E.id); await changer(id, (y) => { y.etapes = y.etapes.filter((z) => z.id !== e.id); }); jeter(e.pj); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => changer(id, (y) => { y.etapes.push(e); }).then(rendre).catch(rate) }); },
   secours: async () => envoyerFichier(await paquet(V, 'Secours Mes Voyages', true)),
-  copieetape: () => { lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.pays; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
+  copieetape: () => { if (sale) { const z = $('.err', F); z.textContent = "Enregistrez d'abord vos changements, puis dupliquez."; z.hidden = false; return; } lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.saisie; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
 };
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
   Promise.resolve().then(() => {
     if (d.do) return FAIRE[d.do](); if (d.voyage) return entrer(d.voyage);
-    if (d.onglet) { onglet = d.onglet; rendre(); scrollTo(0, 0); } if (d.ville) { ville = d.ville; rendre(); }
+    if (d.onglet) { onglet = d.onglet; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }
     if (d.type) feuilleEtape(neuve(d.type), true); if (d.etape) feuilleEtape(v.etapes.find((e) => e.id === d.etape));
     if (d.lieu) { const l = LIEUX.find((x) => x.id === d.lieu); feuilleEtape(neuve(l.v === 'miqat' ? 'miqat' : 'visite', { nom: l.nom, gps: l.gps }), true); }
     if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj);
@@ -308,10 +318,14 @@ document.addEventListener('click', (ev) => {
   }).catch(rate);
 });
 document.addEventListener('change', (ev) => {
-  const c = ev.target; if (c.dataset.coche) { const { coche } = c.dataset, fait = c.checked; changer(v.id, (y) => { const x = y.liste.find((z) => z.id === coche); if (x) x.fait = fait; }).catch(rate); }
+  const c = ev.target; if (c.dataset.coche) { const { coche } = c.dataset, fait = c.checked; changer(v.id, (y) => { const x = y.liste.find((z) => z.id === coche); if (x) x.fait = fait; }, false).catch(rate); }
   if ('fichier' in c.dataset) { lire(c.form); ajouter([...c.files]); c.value = ''; } if ('paquet' in c.dataset && c.files[0]) recevoirFichier(c.files[0]).catch(rate);
-  if (c.name === 'zd' || c.name === 'zf') E.pays = ''; if (c.name === 'jd' || c.name === 'hd') proposerPays(c.form);
-  if (c.name === 'jd' && c.form?.jf && !c.form.jf.value && C.TYPES[E.type].sens) c.form.jf.value = c.value;
+  if (c.name === 'zd' || c.name === 'zf') E.saisie[c.name] = false; if (['jd', 'hd', 'zd'].includes(c.name)) proposerPays(c.form); if (c.name === 'jf') E.saisie.jf = true;
+  /* L'arrivée suit le départ, avec le même écart, tant qu'elle n'a pas été choisie à la main. */
+  if (c.name === 'jd' && c.value && c.form?.jf && C.TYPES[E.type].sens) {
+    const a = c.form.jf, n = a.value && E.saisie.jd ? Date.parse(c.value) + Date.parse(a.value) - Date.parse(E.saisie.jd) : NaN;
+    if (!a.value) a.value = c.value; else if (!E.saisie.jf && !isNaN(n)) a.value = new Date(n).toISOString().slice(0, 10); E.saisie.jd = c.value;
+  }
 });
 document.addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target, d = new FormData(f), err = (t) => { const z = $('.err', f); z.textContent = t; z.hidden = !t; };
@@ -327,8 +341,8 @@ document.addEventListener('submit', (ev) => {
     if (f.dataset.form === 'etape') {
       if (f.dataset.attend) return; f.dataset.attend = 1; const deja = refuses; await ajouts; delete f.dataset.attend; if (!f.isConnected) return;
       if (refuses > deja) return err("Un billet n'a pas pu être ajouté. Réessayez, ou enregistrez sans lui.");
-      lire(f); if (C.TYPES[E.type].sens && E.jf && !E.hf && E.jf === E.jd) E.jf = ''; const p = C.verifier(E); if (p) return err(p); const e = structuredClone(E); delete e.neuf; delete e.pays;
-      await changer(v.id, (y) => { const i = y.etapes.findIndex((x) => x.id === e.id); if (i < 0) y.etapes.push(e); else y.etapes[i] = e; }); fini(); bulle('Enregistré');
+      lire(f); if (C.TYPES[E.type].sens && E.jf && !E.hf && E.jf === E.jd) E.jf = ''; const p = C.verifier(E); if (p) return err(p); if (C.TYPES[E.type].sens && C.jours(E) > 2 && !confirm(`Ce trajet dure ${C.jours(E)} jours. C'est bien ça ?`)) return; const e = structuredClone(E); delete e.neuf; delete e.saisie;
+      const avant = v.etapes.find((x) => x.id === e.id)?.pj || []; await changer(v.id, (y) => { const i = y.etapes.findIndex((x) => x.id === e.id); if (i < 0) y.etapes.push(e); else y.etapes[i] = e; }); jeter(avant.filter((x) => !e.pj.includes(x))); fini(); bulle('Enregistré');
     }
   })().catch(rate);
 });
@@ -336,7 +350,7 @@ setInterval(() => { if (!document.hidden && !F.open && (!v || onglet === 'now'))
 document.addEventListener('visibilitychange', () => { if (!document.hidden) relire().catch(console.error); });
 
 try {
-  V = await S.tous(); S.menage(V).catch(() => {}); history.replaceState({}, '', location.href);
+  V = await S.tous(); effacer().then(() => S.menage(V)).catch(console.error); history.replaceState({}, '', location.href);
   const en = V.filter((x) => { const s = C.situer(x, Date.now()); return s.M.length && !s.avant && !s.fini; }); if (en.length === 1 && !location.hash) entrer(en[0].id); else rendre();
   if (location.hash.startsWith('#v=')) recevoirLien();
 } catch (e) { console.error(e); barre.hidden = true; app.innerHTML = V.length ? `<div class="carte vide">${ic('info')}<h2>Un voyage ne peut pas s'afficher</h2><p>Vos voyages sont toujours dans ce téléphone. Enregistrez-en une copie avant toute autre chose, et n'effacez pas les données du navigateur.</p><p class="note">Détail : ${h(e?.message)}</p><button class="act fort" data-do="secours">${ic('envoi')}Enregistrer une copie</button></div>` : `<div class="carte vide">${ic('info')}<h2>L'appli ne peut pas enregistrer ici</h2><p>Quittez la navigation privée, ou ouvrez ce lien dans Safari ou Chrome.</p><p class="note">Détail : ${h(e?.message)}</p></div>`; }
