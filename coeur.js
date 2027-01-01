@@ -114,6 +114,11 @@ const tx = (x, n = 300) => (typeof x === 'string' ? x : '').slice(0, n), idOk = 
 const mn = (x) => (Number.isInteger(x) && x >= 0 && x <= 1440 ? x : undefined);
 const jr = (x) => { if (!/^\d{4}-\d\d-\d\d$/.test(x || '')) return ''; const d = new Date(x + 'T00:00Z'); return !isNaN(d) && d.toISOString().startsWith(x) ? x : ''; };
 const hr = (x) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(x || '') ? x : '');
+const pos = (x) => (/^-?\d{1,2}\.\d{1,7},-?\d{1,3}\.\d{1,7}$/.test(x || '') ? x : '');
+/* Contenu des codes-barres, même format que l'appli Rihla. `nom` : à qui est ce billet. */
+export const FORMES = ['qr', 'aztec', 'pdf417', 'code128'];
+const cds = (L) => (Array.isArray(L) ? L : []).filter((c) => c && FORMES.includes(c.forme) && typeof c.valeur === 'string' && c.valeur && c.valeur.length <= 4000).slice(0, 20).map((c) => ({ forme: c.forme, valeur: c.valeur, ...(tx(c.nom, 120) ? { nom: tx(c.nom, 120) } : {}) }));
+export const aBillet = (e) => e.pj.length > 0 || !!e.codes?.length;
 /* Type ajouté par une version plus récente : l'étape est gardée en « Autre », avec un mot, au lieu de disparaître. */
 const connu = (e) => (e && typeof e.type === 'string' && !Object.hasOwn(TYPES, e.type) && /^[a-z]{2,20}$/.test(e.type) ? { ...e, type: 'autre', nom: tx(e.nom) || [e.de, e.a].map((x) => tx(x, 140)).filter(Boolean).join(' → ') || e.type, note: `Étape « ${e.type} » : mettez l'appli à jour, puis demandez le voyage à nouveau.\n${tx(e.note, 1800)}`.trim() } : e);
 /* Jours entre le départ et l'arrivée d'un trajet. */
@@ -123,7 +128,8 @@ export function nettoyer(v) {
   return { id: idOk(v.id), nom: tx(v.nom, 80) || 'Voyage', genre: v.genre === 'omra' ? 'omra' : 'voyage', teinte: TEINTES.includes(v.teinte) ? v.teinte : 'nuit', maj: Number(v.maj) || Date.now(), masque: !!v.masque,
     ...(Array.isArray(v.recus) ? { recus: v.recus.filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 1000) } : {}), ...(Number(v.majRecue) > 0 ? { majRecue: Number(v.majRecue) } : {}),
     etapes: v.etapes.slice(0, 300).map(connu).filter((e) => e && TYPES[e.type] && Object.hasOwn(TYPES, e.type) && jr(e.jd)).map((e) => {
-      const o = { id: idOk(e.id), type: e.type, jd: jr(e.jd), hd: hr(e.hd), zd: zoneOk(e.zd) ? e.zd : 'Europe/Paris', jf: jr(e.jf), hf: hr(e.hf), zf: zoneOk(e.zf) ? e.zf : zoneOk(e.zd) ? e.zd : 'Europe/Paris', etat: Object.hasOwn(ETATS, e.etat) ? e.etat : '', gps: /^-?\d{1,2}\.\d{1,7},-?\d{1,3}\.\d{1,7}$/.test(e.gps || '') ? e.gps : '' };
+      const o = { id: idOk(e.id), type: e.type, jd: jr(e.jd), hd: hr(e.hd), zd: zoneOk(e.zd) ? e.zd : 'Europe/Paris', jf: jr(e.jf), hf: hr(e.hf), zf: zoneOk(e.zf) ? e.zf : zoneOk(e.zd) ? e.zd : 'Europe/Paris', etat: Object.hasOwn(ETATS, e.etat) ? e.etat : '', gps: pos(e.gps) };
+      if (pos(e.gpsf)) o.gpsf = e.gpsf; const k = cds(e.codes); if (k.length) o.codes = k;
       for (const c of TEXTES) if (e[c]) o[c] = tx(e[c], c === 'note' || c === 'acces' ? 2000 : 300);
       for (const c of ['av', 'rt']) if (mn(e[c]) !== undefined) o[c] = e[c];
       o.pj = (Array.isArray(e.pj) ? e.pj : []).filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 20); return o; }),
@@ -137,7 +143,7 @@ export function reparer(v) {
 /* Copie à envoyer : jamais les cases cochées ; sans les numéros si « complet » est faux. */
 export function pourEnvoi(v, { numeros, billets }) {
   const c = structuredClone(v); c.masque = !numeros; delete c.recus; delete c.majRecue; c.liste.forEach((x) => { x.fait = false; });
-  for (const e of c.etapes) { if (!billets) e.pj = []; if (!numeros) for (const p of prives(e)) delete e[p]; }
+  for (const e of c.etapes) { if (!billets) e.pj = []; if (!billets || !numeros) delete e.codes; if (!numeros) for (const p of prives(e)) delete e[p]; }
   return c;
 }
 /* Ce qui vient d'un envoi : sert à distinguer « retiré par l'expéditeur » de « ajouté par moi ». Ne part jamais dans un envoi. */
@@ -148,13 +154,16 @@ export const plusAncien = (mien, recu, sauvegarde) => recu.maj < ((!sauvegarde &
 export function retirees(mien, recu, sauvegarde) {
   if (sauvegarde || plusAncien(mien, recu)) return [];
   const la = new Set(recu.etapes.map((e) => e.id)), venus = new Set(mien.recus || []);
-  return mien.etapes.filter((e) => !la.has(e.id) && venus.has(e.id) && !e.pj.length);
+  return mien.etapes.filter((e) => !la.has(e.id) && venus.has(e.id) && !aBillet(e));
 }
 /* Voyage reçu une 2e fois : on garde ses étapes ajoutées, ses billets, ses cases cochées, et ses numéros là où l'envoi n'en a pas. */
 export function fusionner(mien, recu, sauvegarde = false) {
   const r = structuredClone(recu), vieux = new Map(mien.etapes.map((e) => [e.id, e])), f = new Map(mien.liste.map((x) => [x.id, x]));
   const ancien = plusAncien(mien, recu, sauvegarde), otees = new Set(retirees(mien, recu, sauvegarde).map((e) => e.id)), venus = new Set(ancien || sauvegarde ? [] : mien.recus || []);
-  for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])]; for (const p of prives(e)) if (!e[p] && m[p]) e[p] = m[p]; }
+  for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])];
+    /* le code le plus récent est présenté en premier ; la position d'arrivée reste si le lieu n'a pas changé */
+    const [x, y] = ancien ? [m.codes || [], e.codes || []] : [e.codes || [], m.codes || []], k = [...x, ...y.filter((c) => !x.some((d) => d.forme === c.forme && d.valeur === c.valeur))]; if (k.length) e.codes = k;
+    if (!e.gpsf && m.gpsf && e.a === m.a) e.gpsf = m.gpsf; for (const p of prives(e)) if (!e[p] && m[p]) e[p] = m[p]; }
   r.liste.forEach((x) => { const m = f.get(x.id); if (m?.fait) x.fait = true; if (m?.s && !x.s) x.s = m.s; }); /* envoi d'une appli sans sections : garder les miennes */
   if (sauvegarde) { r.recus = mien.recus; r.majRecue = mien.majRecue; r.masque = false; }
   else { marquerRecu(r); if (ancien) { r.recus = [...new Set([...(mien.recus || []), ...r.recus])]; r.majRecue = Math.max(r.maj, mien.majRecue || 0); } }

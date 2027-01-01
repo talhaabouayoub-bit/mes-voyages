@@ -1,5 +1,5 @@
-const VERSION = 'mes-voyages-0853a26a0c';
-const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'coeur.js', 'lieux.js', 'propositions.js', 'douaa.js', 'sons/douaa-depart.m4a', 'sons/douaa-retour.m4a', 'aeroports.js', 'stock.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png',
+const VERSION = 'mes-voyages-dce0dcf585';
+const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'coeur.js', 'lieux.js', 'propositions.js', 'douaa.js', 'codes.js', 'sons/douaa-depart.m4a', 'sons/douaa-retour.m4a', 'aeroports.js', 'stock.js', 'manifest.webmanifest', 'icone-180.png', 'icone-192.png', 'icone-512.png',
   ...['pdf.js', 'pdf-ouvrier.js', 'jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm', 'FoxitSymbol.pfb', 'FoxitDingbats.pfb', 'LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'LiberationSans-Italic.ttf', 'LiberationSans-BoldItalic.ttf'].map((f) => 'lecteur/' + f)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 /* Le cache est commun à tout le site : n'effacer que les siens. */

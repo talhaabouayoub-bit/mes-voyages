@@ -90,10 +90,11 @@ function accueil() {
       : `<b>Installer l'appli sur votre téléphone</b><br>${invite ? "Elle s'ouvrira depuis une icône, comme les autres." : "Ouvrez le menu du navigateur (⋮ ou ☰), puis touchez « Installer l'application » ou « Ajouter à l'écran d'accueil »."} Vous pouvez aussi l'utiliser ici, sans l'installer.${invite ? `<div class="acts"><button class="act fort" data-do="installer">${ic('recevoir')}Installer</button></div>` : ''}`}</div></div>`);
 }
 const puce = (e) => e.etat ? `<span class="puce ${e.etat}">${C.ETATS[e.etat]}</span>` : '';
-const ouAller = (e, fin) => { const s = C.TYPES[e.type].sens; if (e.gps && !fin) return `ll=${encodeURIComponent(e.gps)}`; let q = !s ? e.adresse || (e.type === 'miqat' ? '' : e.nom) : ['taxi', 'voiture'].includes(e.type) || fin ? e.a : e.de; if (q && e.type === 'avion' && !/a[ée]roport/i.test(q)) q = 'Aéroport ' + q; return q ? 'q=' + encodeURIComponent(q) : ''; };
+/* En taxi ou en voiture, on va à l'arrivée ; pour les autres trajets, d'abord à la gare ou à l'aéroport de départ. */
+const ouAller = (e, fin) => { const s = C.TYPES[e.type].sens, la = s && (fin || ['taxi', 'voiture'].includes(e.type)), g = la ? e.gpsf : fin ? '' : e.gps; if (g) return `ll=${encodeURIComponent(g)}`; let q = !s ? e.adresse || (e.type === 'miqat' ? '' : e.nom) : la ? e.a : e.de; if (q && e.type === 'avion' && !/a[ée]roport/i.test(q)) q = 'Aéroport ' + q; return q ? 'q=' + encodeURIComponent(q) : ''; };
 function boutons(e, o = {}) {
   let s = ''; const g = o.fin && !C.TYPES[e.type].sens ? '' : ouAller(e, o.fin), t = (e.tel || '').replace(/[^\d+]/g, '');
-  if (e.pj.length && !o.billets) s += `<button class="act fort" data-billet="${h(e.id)}">${ic('billet')}Billet</button>`;
+  if (C.aBillet(e) && !o.billets) s += `<button class="act fort" data-billet="${h(e.id)}">${ic('billet')}Billet</button>`;
   if (g) s += `<a class="act" target="_blank" rel="noopener" href="https://waze.com/ul?${g}&amp;navigate=yes">${ic('route')}Y aller</a>`;
   if (t) s += `<a class="act" href="tel:${t}">${ic('tel')}Appeler</a>`;
   return s ? `<div class="acts">${s}</div>` : '';
@@ -122,12 +123,12 @@ function vueProg() {
   return (C.alertes(v, Date.now()).length ? `<button class="act plein" data-do="alertes">${ic('cloche')}Alertes de départ</button>` : '') + J.map((j) => `<section class="jour"><h2>${h(maj1(jourTxt(j.j)))}</h2><ol>${j.L.map((m) => ligne(m, m.t <= Date.now() ? 'passe' : m === proch ? 'proch' : '', true)).join('')}</ol></section>`).join('');
 }
 function vueBillets() {
-  const B = C.moments(v).filter((m) => m.quoi === 'debut' && (m.e.ref || m.e.pj.length || ['avion', 'bus', 'train'].includes(m.e.type)));
+  const B = C.moments(v).filter((m) => m.quoi === 'debut' && (m.e.ref || C.aBillet(m.e) || ['avion', 'bus', 'train'].includes(m.e.type)));
   if (!B.length) return vide('billet', 'Vos billets iront ici', 'Dans chaque étape : le numéro de réservation, une photo du QR code, ou le PDF du billet.', 'ajouter', 'Ajouter une étape');
-  const now = Date.now(), P = B.filter((m) => C.servi(m.e, now)), A = B.filter((m) => !P.includes(m)), carte = (m) => { const e = m.e, s = C.TYPES[e.type].sens; return `<article class="billet t-${v.teinte}" id="b-${h(e.id)}"><div class="bh">${ic(e.type)}<div><b>${h(e.num || (s ? C.TYPES[e.type].nom : C.titre(e)))}</b><br>${h(maj1(jourTxt(e.jd)))}</div></div><div class="bb">${s ? `<div class="trajet"><div><b>${h(e.hd || '…')}</b>${h(e.de || '')}</div>${ic('fleche')}<div><b>${h(e.hf || '…')}</b>${h(e.a || '')}</div></div>` : ''}${refs(e)}${pjs(e)}${boutons(e, { billets: 1 })}<div class="acts"><button class="act" data-etape="${h(e.id)}">${ic(e.pj.length ? 'crayon' : 'photo')}${e.pj.length ? 'Modifier' : 'Ajouter le billet ou le QR code'}</button></div></div></article>`; };
+  const now = Date.now(), P = B.filter((m) => C.servi(m.e, now)), A = B.filter((m) => !P.includes(m)), carte = (m) => { const e = m.e, s = C.TYPES[e.type].sens; return `<article class="billet t-${v.teinte}" id="b-${h(e.id)}"><div class="bh">${ic(e.type)}<div><b>${h(e.num || (s ? C.TYPES[e.type].nom : C.titre(e)))}</b><br>${h(maj1(jourTxt(e.jd)))}</div></div><div class="bb">${s ? `<div class="trajet"><div><b>${h(e.hd || '…')}</b>${h(e.de || '')}</div>${ic('fleche')}<div><b>${h(e.hf || '…')}</b>${h(e.a || '')}</div></div>` : ''}${refs(e)}${pjs(e)}${boutons(e, { billets: 1 })}<div class="acts"><button class="act" data-etape="${h(e.id)}">${ic(C.aBillet(e) ? 'crayon' : 'photo')}${C.aBillet(e) ? 'Modifier' : 'Ajouter le billet ou le QR code'}</button></div></div></article>`; };
   return (A.length ? `<h2>Billets et réservations</h2>` + A.map(carte).join('') : '') + (P.length ? `<h2>Déjà passés</h2>` + P.map(carte).join('') : '');
 }
-const pjs = (e, modif) => e.pj.length ? `<div class="pjs">${e.pj.map((id) => `<div class="pjb"><button type="button" class="pj" data-pj="${h(id)}" aria-label="Ouvrir le billet"></button>${modif ? `<button type="button" class="x" data-otepj="${h(id)}" aria-label="Retirer ce billet">${ic('fermer')}</button>` : ''}</div>`).join('')}</div>` : '';
+const pjs = (e, modif) => C.aBillet(e) ? `<div class="pjs">${(e.codes || []).map((c, i) => `<div class="pjb"><button type="button" class="pj" data-code="${h(e.id)} ${i}" aria-label="Afficher le code${c.nom ? ' de ' + h(c.nom) : ''}"></button>${modif ? `<button type="button" class="x" data-otecode="${i}" aria-label="Retirer ce code">${ic('fermer')}</button>` : ''}</div>`).join('')}${e.pj.map((id) => `<div class="pjb"><button type="button" class="pj" data-pj="${h(id)}" aria-label="Ouvrir le billet"></button>${modif ? `<button type="button" class="x" data-otepj="${h(id)}" aria-label="Retirer ce billet">${ic('fermer')}</button>` : ''}</div>`).join('')}</div>` : '';
 function vueLieux() {
   const deja = new Set(v.etapes.map((e) => e.nom));
   return `<div class="seg">${Object.entries(VILLES).map(([k, t]) => `<button data-ville="${k}" aria-pressed="${k === ville}">${t}</button>`).join('')}</div><div class="info">${ic('info')}<div>${h(MOTS[ville])}</div></div><h2>${ville === 'miqat' ? 'Où entrer en ihram' : 'Lieux principaux'}</h2>`
@@ -241,7 +242,9 @@ function proposerPays(f) {
   for (const k of ['zd', 'zf']) if (s[k]) mettreZone(f, k, z); quandPartir();
 }
 function lire(form) {
-  const d = new FormData(form); for (const k of [...Object.keys(C.TYPES[E.type].champs), 'note', 'jd', 'hd', 'zd', 'jf', 'hf', 'zf', 'etat']) if (d.has(k)) E[k] = d.get(k).trim();
+  /* lieu changé à la main : l'ancienne position ne vaut plus */
+  const d = new FormData(form), autre = (k) => d.has(k) && d.get(k).trim() !== (E[k] || ''); if (C.TYPES[E.type].sens ? autre('de') : autre('adresse') || autre('nom')) E.gps = ''; if (autre('a')) delete E.gpsf;
+  for (const k of [...Object.keys(C.TYPES[E.type].champs), 'note', 'jd', 'hd', 'zd', 'jf', 'hf', 'zf', 'etat']) if (d.has(k)) E[k] = d.get(k).trim();
   if (E.type in C.AVANCE) { E.av = +d.get('av'); const n = Math.round(+d.get('rt')); if (d.get('rt') === '' || !(n >= 0)) delete E.rt; else E.rt = Math.min(1440, n); }
   if (C.TYPES[E.type].nuit) E.zf = E.zd;
   if (['miqat', 'visite'].includes(E.type)) E.gps = E.adresse && E.type === 'visite' ? '' : LIEUX.find((l) => l.nom === E.nom)?.gps || '';
@@ -250,7 +253,12 @@ function lire(form) {
 /* ---------- Billets : images et PDF ---------- */
 let urls = new Map(), veille = null;
 async function urlDe(id) { if (!urls.has(id)) { const f = await S.fichier(id); if (!f) return null; urls.set(id, { nom: f.nom, type: f.type, u: URL.createObjectURL(new Blob([f.buf], { type: f.type })) }); } return urls.get(id); }
-async function vignettes(r) { for (const b of $$('.pj:empty', r)) { const f = await urlDe(b.dataset.pj).catch(() => null); b.innerHTML = !f ? '<span>Billet introuvable</span>' : f.type === 'application/pdf' ? `${ic('pdf')}<span>${h(f.nom)}</span>` : `<img alt="" src="${f.u}">`; } }
+/* Code-barres redessiné à partir de son contenu ; la bibliothèque n'est lue que s'il y en a un. */
+const etapeVue = (id) => (E?.id === id && F.open && $('form[data-saisie]', F) ? E : v.etapes.find((e) => e.id === id));
+async function svgCode(c) { const { dessiner } = await import('./codes.js'); return dessiner(c.forme, c.valeur); }
+async function vignettes(r) { for (const b of $$('.pj:empty', r)) {
+  if (b.dataset.code) { const [id, i] = b.dataset.code.split(' '), c = etapeVue(id)?.codes?.[i], s = c && await svgCode(c).catch((e) => console.warn(e)); b.innerHTML = `${s || ''}<span>${h(c?.nom || (s ? 'Code du billet' : 'Code illisible'))}</span>`; continue; }
+  const f = await urlDe(b.dataset.pj).catch(() => null); b.innerHTML = !f ? '<span>Billet introuvable</span>' : f.type === 'application/pdf' ? `${ic('pdf')}<span>${h(f.nom)}</span>` : `<img alt="" src="${f.u}">`; } }
 let lecture = null; /* PDF affiché : à fermer pour rendre la mémoire */
 const lacher = () => { veille?.release().catch(() => {}); veille = null; lecture?.(); lecture = null; };
 /* Nom avec la bonne extension : sans elle, Android refuse le partage. */
@@ -260,13 +268,20 @@ async function voirPj(id) {
   const fi = new File([g.buf], nomFichier(g), { type: g.type });
   if (F.open && $('form[data-saisie]', F)) { lire($('form', F)); const e = E, n = E.neuf, s = sale; vuePj(f, fi, () => { feuilleEtape(e, n); sale = s; }); } else vuePj(f, fi);
 }
+async function voirCode(d) {
+  const [id, i] = d.split(' '), e = etapeVue(id), c = e?.codes?.[i], s = c && await svgCode(c).catch((x) => console.warn(x)); if (!s) return bulle("Ce code ne peut pas être affiché. Ouvrez le billet d'origine.");
+  const saisie = F.open && $('form[data-saisie]', F); let apres; if (saisie) { lire(saisie); const x = E, n = E.neuf, y = sale; apres = () => { feuilleEtape(x, n); sale = y; }; }
+  ouvrir(`<div class="vue"><div class="ft"><h1 id="titre">${h(c.nom || 'Code du billet')}</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div><div class="code" role="img" aria-label="Code du billet">${s}</div><p class="sous-code"><b>${h(C.titre(e))}</b><br>${h([e.jd && maj1(jourTxt(e.jd)), e.hd, e.num].filter(Boolean).join(' · '))}</p></div>`, 'blanc');
+  if (apres) { sale = true; auRetour = apres; history.pushState({ f: 2 }, ''); } $('.rond', F).onclick = fermer; eveiller();
+}
+const eveiller = () => navigator.wakeLock?.request('screen').then((w) => { if (F.open && $('.vue', F)) { veille?.release().catch(() => {}); veille = w; } else w.release(); }).catch(() => {});
 /* Le billet s'ouvre ici ; l'envoi ne part que du bouton. */
 function vuePj(f, fi, apres) {
   const pdf = f.type === 'application/pdf', partage = navigator.canShare?.({ files: [fi] });
   ouvrir(`<div class="vue"><div class="ft"><h1 id="titre">Billet</h1><button class="rond" aria-label="Fermer">${ic('fermer')}</button></div>${pdf ? '<div class="pages"><p class="note" role="status">Ouverture du billet…</p></div>' : `<button class="cadre" aria-label="Agrandir ou réduire"><img alt="Billet" src="${f.u}"></button>`}<div class="envoi"><button class="act fort">${ic(partage ? 'envoi' : 'pdf')}${partage ? 'Envoyer' : 'Télécharger'}</button></div></div>`, 'blanc');
   if (apres) { sale = true; auRetour = apres; history.pushState({ f: 2 }, ''); } $('.rond', F).onclick = fermer; $('.envoi button', F).onclick = () => envoyerFichier(fi).catch(rate);
   if (pdf) lirePdf(fi, $('.pages', F)); else $('.cadre', F).onclick = (e) => e.currentTarget.classList.toggle('zoom');
-  navigator.wakeLock?.request('screen').then((w) => { if (F.open && $('.vue', F)) { veille?.release().catch(() => {}); veille = w; } else w.release(); }).catch(() => {});
+  eveiller();
 }
 /* Seules les pages proches de l'écran sont dessinées : un long PDF ne remplit pas la mémoire du téléphone. */
 async function lirePdf(fi, z) {
@@ -408,7 +423,7 @@ const FAIRE = {
   ligne: () => feuilleLigne(), modif: () => { const y = scrollY; modif = !modif; rendre(); scrollTo(0, y); },
   installer: async () => { const i = invite; if (!i) return; i.prompt(); await i.userChoice; invitation(null); },
   secours: async () => envoyerFichier(await paquet([...V, ...abimes], 'Secours Mes Voyages', true)),
-  copieetape: () => { if (sale) { const z = $('.err', F); z.textContent = "Enregistrez d'abord vos changements, puis dupliquez."; z.hidden = false; return; } lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.saisie; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
+  copieetape: () => { if (sale) { const z = $('.err', F); z.textContent = "Enregistrez d'abord vos changements, puis dupliquez."; z.hidden = false; return; } lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.codes; delete e.neuf; delete e.saisie; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
 };
 document.addEventListener('click', (ev) => {
   const b = ev.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -419,7 +434,8 @@ document.addEventListener('click', (ev) => {
     if (d.onglet) { onglet = d.onglet; modif = false; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }
     if (d.type) feuilleEtape(neuve(d.type), true); if (d.etape) feuilleEtape(v.etapes.find((e) => e.id === d.etape));
     if (d.lieu) { const l = LIEUX.find((x) => x.id === d.lieu); feuilleEtape(neuve(l.v === 'miqat' ? 'miqat' : 'visite', { nom: l.nom, gps: l.gps }), true); }
-    if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj); if (d.son) return ecouter(d.son);
+    if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj); if (d.code) return voirCode(d.code); if (d.son) return ecouter(d.son);
+    if (d.otecode) { lire($('form', F)); E.codes.splice(+d.otecode, 1); if (!E.codes.length) delete E.codes; sale = true; $('#pjs', F).innerHTML = pjs(E, 1); vignettes(F); }
     if (d.otepj) { lire($('form', F)); E.pj = E.pj.filter((x) => x !== d.otepj); sale = true; $('#pjs', F).innerHTML = pjs(E, 1); vignettes(F); }
     if (d.ligne) { const x = v.liste.find((y) => y.id === d.ligne); return x && feuilleLigne(x); }
     if (d.oteliste) { const id = v.id, i = v.liste.findIndex((x) => x.id === d.oteliste), x = v.liste[i]; return changer(id, (y) => { y.liste = y.liste.filter((z) => z.id !== x.id); }).then(() => { rendre(); bulle('Supprimé', { t: 'Annuler', f: () => changer(id, (y) => { y.liste.splice(i, 0, x); }).then(rendre).catch(rate) }); }); }
