@@ -127,7 +127,7 @@ export function nettoyer(v) {
       for (const c of TEXTES) if (e[c]) o[c] = tx(e[c], c === 'note' || c === 'acces' ? 2000 : 300);
       for (const c of ['av', 'rt']) if (mn(e[c]) !== undefined) o[c] = e[c];
       o.pj = (Array.isArray(e.pj) ? e.pj : []).filter((x) => typeof x === 'string' && /^[\w-]{4,40}$/.test(x)).slice(0, 20); return o; }),
-    liste: (Array.isArray(v.liste) ? v.liste : []).slice(0, 200).filter((x) => x && x.t).map((x) => ({ id: idOk(x.id), t: tx(x.t, 200), fait: !!x.fait })) };
+    liste: (Array.isArray(v.liste) ? v.liste : []).slice(0, 200).filter((x) => x && x.t).map((x) => ({ id: idOk(x.id), t: tx(x.t, 200), fait: !!x.fait, ...(x.s === 'avant' || x.s === 'soi' ? { s: x.s } : {}) })) };
 }
 /* Voyage abîmé : garde tout ce qui est lisible. `perdues` = étapes illisibles, retirées. */
 export const billets = (v) => (Array.isArray(v?.etapes) ? v.etapes : []).flatMap((e) => (Array.isArray(e?.pj) ? e.pj : [])).filter((x) => typeof x === 'string');
@@ -155,7 +155,7 @@ export function fusionner(mien, recu, sauvegarde = false) {
   const r = structuredClone(recu), vieux = new Map(mien.etapes.map((e) => [e.id, e])), f = new Map(mien.liste.map((x) => [x.id, x]));
   const ancien = plusAncien(mien, recu, sauvegarde), otees = new Set(retirees(mien, recu, sauvegarde).map((e) => e.id)), venus = new Set(ancien || sauvegarde ? [] : mien.recus || []);
   for (const e of r.etapes) { const m = vieux.get(e.id); if (!m) continue; e.pj = [...new Set([...m.pj, ...e.pj])]; for (const p of prives(e)) if (!e[p] && m[p]) e[p] = m[p]; }
-  r.liste.forEach((x) => { if (f.get(x.id)?.fait) x.fait = true; });
+  r.liste.forEach((x) => { const m = f.get(x.id); if (m?.fait) x.fait = true; if (m?.s && !x.s) x.s = m.s; }); /* envoi d'une appli sans sections : garder les miennes */
   if (sauvegarde) { r.recus = mien.recus; r.majRecue = mien.majRecue; r.masque = false; }
   else { marquerRecu(r); if (ancien) { r.recus = [...new Set([...(mien.recus || []), ...r.recus])]; r.majRecue = Math.max(r.maj, mien.majRecue || 0); } }
   const E = new Set(r.etapes.map((e) => e.id)), T = new Set(r.liste.map((x) => x.id));

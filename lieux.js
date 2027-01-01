@@ -32,3 +32,7 @@ export const LISTES = {
   omra: ['Passeport, valable assez longtemps', 'Visa', 'Vaccin méningite ACWY et son certificat', 'Billets ajoutés dans l\'appli', "Tenue d'ihram", 'Application Nusuk : permis Omra, Rawda', 'Chargeur et adaptateur de type G', 'Médicaments et ordonnances'],
   voyage: ["Passeport ou carte d'identité", 'Visa, si le pays le demande', 'Billets ajoutés dans l\'appli', 'Chargeur et adaptateur', 'Médicaments et ordonnances', 'Assurance voyage'],
 };
+/* Les deux sections de « À préparer ». Une ligne sans section (ancien voyage, Rihla) est rangée d'après les textes proposés ci-dessus. */
+export const SECTIONS = { avant: 'Avant le départ', soi: 'À prendre avec soi' };
+const SOI = new Set(['Passeport, valable assez longtemps', "Passeport ou carte d'identité", "Tenue d'ihram", 'Chargeur et adaptateur de type G', 'Chargeur et adaptateur', 'Médicaments et ordonnances']);
+export const section = (x) => (Object.hasOwn(SECTIONS, x.s || '') ? x.s : SOI.has(x.t) ? 'soi' : 'avant');

@@ -1,4 +1,4 @@
-import * as C from './coeur.js'; import * as S from './stock.js'; import { LIEUX, VILLES, MOTS, LISTES } from './lieux.js'; import * as P from './propositions.js'; import { DOUAA } from './douaa.js';
+import * as C from './coeur.js'; import * as S from './stock.js'; import { LIEUX, VILLES, MOTS, LISTES, SECTIONS, section } from './lieux.js'; import * as P from './propositions.js'; import { DOUAA } from './douaa.js';
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], app = $('#app'), barre = $('#barre'), F = $('#feuille');
 const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const T = {
@@ -7,11 +7,11 @@ const T = {
   taxi: '<path d="M4 16v-4l2-5h12l2 5v4zM4 12h16M7 16v2M17 16v2M10 7V4h4v3"/>', voiture: '<path d="M3 16v-4l3-5h10l4 5 1 1v3zM3 12h17"/><circle cx="7.5" cy="16.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/>', hotel: '<path d="M3 19V6M3 15h18v4M21 15v-2a4 4 0 0 0-4-4h-6v6"/><circle cx="7" cy="11" r="1.8"/>',
   airbnb: '<path d="m3 11 9-7 9 7M5.5 9.5V20h13V9.5M10 20v-6h4v6"/>', miqat: '<path d="M4 21V11a8 8 0 0 1 16 0v10M2.5 21h19M9 21v-7a3 3 0 0 1 6 0v7"/>', visite: '<path d="M12 21s7-6 7-11.5a7 7 0 0 0-14 0C5 15 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.4"/>', autre: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   tel: '<path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3Z"/>', billet: '<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4zM14 6v12"/>', route: '<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h7a4 4 0 0 0 0-8H9a3 3 0 0 1 0-6h7"/>',
-  boussole: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>', liste: '<path d="m4 6 1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8"/>', cloche: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/>', fermer: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', retour: '<path d="m15 5-7 7 7 7"/>', envoi: '<path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/>', points: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', crayon: '<path d="m4 20 1-4L16 5l3 3L8 19z"/>', photo: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 7 1.5-3h5L16 7"/><circle cx="12" cy="13.5" r="3.5"/>', pdf: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>', fleche: '<path d="M4 12h16M14 6l6 6-6 6"/>', recevoir: '<path d="M12 3v12M8 11l4 4 4-4M5 14v6h14v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
+  boussole: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>', liste: '<path d="m4 6 1.5 1.5L8 5M4 13l1.5 1.5L8 12M4 20l1.5 1.5L8 19M12 6h8M12 13h8M12 20h8"/>', cloche: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/>', fermer: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', retour: '<path d="m15 5-7 7 7 7"/>', envoi: '<path d="M12 15V3M8 7l4-4 4 4M5 12v8h14v-8"/>', points: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>', crayon: '<path d="m4 20 1-4L16 5l3 3L8 19z"/>', corbeille: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>', photo: '<rect x="3" y="7" width="18" height="13" rx="3"/><path d="m8 7 1.5-3h5L16 7"/><circle cx="12" cy="13.5" r="3.5"/>', pdf: '<path d="M6 3h8l4 4v14H6zM14 3v4h4M9 13h6M9 17h6"/>', fleche: '<path d="M4 12h16M14 6l6 6-6 6"/>', recevoir: '<path d="M12 3v12M8 11l4 4 4-4M5 14v6h14v-6"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>' };
 const ic = (n) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${T[n]}</svg>`;
 const ETOILE = '<path d="M50 6 63 19H81V37L94 50 81 63V81H63L50 94 37 81H19V63L6 50 19 37V19H37ZM50 22 58 31H69V42L78 50 69 58V69H58L50 78 42 69H31V58L22 50 31 42V31H42Z"/><circle cx="50" cy="50" r="13"/>', ARCS = '<circle cx="50" cy="50" r="14"/><circle cx="50" cy="50" r="27"/><circle cx="50" cy="50" r="40"/><path d="M4 74Q50 14 96 58"/>';
 const deco = (v) => `<svg class="deco" viewBox="0 0 100 100" aria-hidden="true">${v.genre === 'omra' ? ETOILE : ARCS}</svg>`;
-let V = [], abimes = [], v = null, onglet = 'now', ville = 'mekkah', sale = false;
+let V = [], abimes = [], v = null, onglet = 'now', ville = 'mekkah', sale = false, modif = false; /* modif : crayons et corbeilles de « À préparer » */
 const installee = () => matchMedia('(display-mode:standalone)').matches || navigator.standalone === true, iphone = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const jourTxt = (j, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Intl.DateTimeFormat('fr', { timeZone: 'UTC', ...o }).format(new Date(j + 'T00:00Z')), maj1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const plage = (x) => { const d = C.dates(x), o = { day: 'numeric', month: 'long', year: 'numeric' }; return !d ? 'Dates à remplir' : d[0] === d[1] ? jourTxt(d[0], o) : `${jourTxt(d[0], { day: 'numeric', month: d[0].slice(0, 7) === d[1].slice(0, 7) ? undefined : 'long', year: d[0].slice(0, 4) === d[1].slice(0, 4) ? undefined : 'numeric' })} → ${jourTxt(d[1], o)}`; };
@@ -56,7 +56,7 @@ addEventListener('popstate', () => {
   if (F.open) { if (sale && !confirm('Quitter sans enregistrer ?')) return history.pushState({ f: 1 }, ''); sale = false; F.close(); remplir(''); lacher(); return; }
   if (v) { v = null; rendre(); scrollTo(0, 0); }
 });
-function entrer(id, o = 'now') { v = V.find((x) => x.id === id); onglet = o; history.pushState({ v: id }, ''); rendre(); scrollTo(0, 0); }
+function entrer(id, o = 'now') { v = V.find((x) => x.id === id); onglet = o; modif = false; history.pushState({ v: id }, ''); rendre(); scrollTo(0, 0); }
 
 /* ---------- Écrans ---------- */
 let affiche = '';
@@ -147,7 +147,17 @@ async function ecouter(id) {
 app.addEventListener('toggle', (ev) => { if (ev.target.id !== 'douaa') return; douaaOuverte = ev.target.open; if (!douaaOuverte) taire(); }, true);
 const vueDouaa = () => `<details class="carte douaa" id="douaa"${douaaOuverte ? ' open' : ''}><summary><span>Douaa du voyageur</span>${ic('retour')}</summary>${DOUAA.map((d) => `<section><h3>${h(d.titre)}</h3><p class="note">${h(d.quand)}</p><button class="act fort" data-son="${d.id}">${motSon(d.id)}</button><p class="arabe" lang="ar" dir="rtl">${h(d.ar)}</p><h4>Phonétique</h4><p class="phon">${h(d.ph)}</p><h4>Traduction</h4><p>${h(d.fr)}</p><p class="note">${h(d.ref)}</p></section>`).join('')}<p class="note">Récitation : Muhammad Jumah pour <a href="https://opendua.org/licence/audio" target="_blank" rel="noopener">OpenDua, CC BY 4.0</a>, volume ajusté. Phonétique et traduction : IslamHouse.</p></details>`;
 function vueFaire() {
-  return `<h2>À préparer</h2>${vueDouaa()}<div class="carte">${v.liste.map((x) => `<div class="coche"><label><input type="checkbox" data-coche="${h(x.id)}"${x.fait ? ' checked' : ''}><span>${h(x.t)}</span></label><button data-oteliste="${h(x.id)}" aria-label="Retirer : ${h(x.t)}">${ic('fermer')}</button></div>`).join('') || '<p class="note">La liste est vide.</p>'}</div><form class="ligne" data-form="liste"><input name="t" maxlength="200" placeholder="Ajouter à la liste" aria-label="Ajouter à la liste" autocomplete="off"><button class="act fort" aria-label="Ajouter">${ic('plus')}</button></form>`;
+  const ligne = (x) => modif ? `<div class="coche"><span class="grow">${h(x.t)}</span><button data-ligne="${h(x.id)}" aria-label="Corriger : ${h(x.t)}">${ic('crayon')}</button><button class="oter" data-oteliste="${h(x.id)}" aria-label="Supprimer : ${h(x.t)}">${ic('corbeille')}</button></div>`
+    : `<div class="coche"><label><input type="checkbox" data-coche="${h(x.id)}"${x.fait ? ' checked' : ''}><span>${h(x.t)}</span></label></div>`;
+  return `<h2>À préparer</h2><div class="outils"><button class="act" data-do="ligne">${ic('plus')}Ajouter</button><button class="act${modif ? ' fort' : ''}" data-do="modif">${modif ? 'Terminé' : `${ic('crayon')}Modifier`}</button></div>${vueDouaa()}`
+    + Object.entries(SECTIONS).map(([k, n]) => `<h3 class="sect">${n}</h3><div class="carte">${v.liste.filter((x) => section(x) === k).map(ligne).join('') || '<p class="note">Cette liste est vide.</p>'}</div>`).join('');
+}
+function feuilleLigne(x) {
+  ouvrir(`<form class="f" data-form="ligne" data-saisie data-id="${h(x?.id || '')}">${tete(x ? 'Corriger' : 'Ajouter')}
+    <fieldset class="radios"><legend><b>Dans quelle liste ?</b></legend>${Object.entries(SECTIONS).map(([k, n]) => `<label><input type="radio" name="s" value="${k}"${k === (x ? section(x) : 'avant') ? ' checked' : ''}><span>${n}</span></label>`).join('')}</fieldset>
+    <label class="ch">Quoi ?<input name="t" maxlength="200" value="${h(x?.t || '')}" autocomplete="off" enterkeyhint="done"></label>
+    <div class="err" hidden></div><div class="pile"><button class="act fort plein">${x ? 'Enregistrer' : 'Ajouter'}</button></div></form>`);
+  $('[name=t]', F).focus();
 }
 const vide = (i, t, d, a, b) => `<div class="carte vide">${ic(i)}<h2>${t}</h2><p>${d}</p><button class="act fort" data-do="${a}">${ic('plus')}${b}</button></div>`;
 
@@ -395,6 +405,7 @@ const FAIRE = {
   sauver: async () => { if (await envoyerFichier(pret.sauve)) { localStorage.setItem('mes-voyages-sauve', Date.now()); } },
   supvoyage: async () => { if (!confirm(`Supprimer « ${v.nom} » et ses billets de ce téléphone ?`)) return; const x = v; await S.oter(x.id); jeter(x.etapes.flatMap((e) => e.pj)); canal?.postMessage(1); V = V.filter((y) => y !== x); sale = false; addEventListener('popstate', () => setTimeout(() => history.back()), { once: true }); fermer(); bulle('Voyage supprimé', { t: 'Annuler', f: () => garder(x).then(rendre) }); },
   supetape: async () => { const id = v.id, e = v.etapes.find((y) => y.id === E.id); await changer(id, (y) => { y.etapes = y.etapes.filter((z) => z.id !== e.id); }); jeter(e.pj); fini(); bulle('Étape supprimée', { t: 'Annuler', f: () => changer(id, (y) => { y.etapes.push(e); }).then(rendre).catch(rate) }); },
+  ligne: () => feuilleLigne(), modif: () => { const y = scrollY; modif = !modif; rendre(); scrollTo(0, y); },
   installer: async () => { const i = invite; if (!i) return; i.prompt(); await i.userChoice; invitation(null); },
   secours: async () => envoyerFichier(await paquet([...V, ...abimes], 'Secours Mes Voyages', true)),
   copieetape: () => { if (sale) { const z = $('.err', F); z.textContent = "Enregistrez d'abord vos changements, puis dupliquez."; z.hidden = false; return; } lire($('form', F)); const e = { ...structuredClone(E), id: C.nouvelId(), pj: [], ref: '', place: '' }; delete e.neuf; delete e.saisie; feuilleEtape(e, true); sale = true; bulle('Copie : changez la date, puis enregistrez'); },
@@ -405,12 +416,13 @@ document.addEventListener('click', (ev) => {
     if (prop && !b.closest('#prop')) fermerProp(); if (d.prop) return choisir(+d.prop);
     if (d.abime) { const x = abimes.find((y) => String(y.id) === d.id); return x && ABIME[d.abime](x); }
     if (d.do) return FAIRE[d.do](); if (d.voyage) return entrer(d.voyage);
-    if (d.onglet) { onglet = d.onglet; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }
+    if (d.onglet) { onglet = d.onglet; modif = false; rendre(); scrollTo(0, 0); if (onglet === 'prog' && $('.passe', app)) $('.proch', app)?.scrollIntoView({ block: 'center' }); } if (d.ville) { ville = d.ville; rendre(); }
     if (d.type) feuilleEtape(neuve(d.type), true); if (d.etape) feuilleEtape(v.etapes.find((e) => e.id === d.etape));
     if (d.lieu) { const l = LIEUX.find((x) => x.id === d.lieu); feuilleEtape(neuve(l.v === 'miqat' ? 'miqat' : 'visite', { nom: l.nom, gps: l.gps }), true); }
     if (d.billet) { onglet = 'billets'; rendre(); $('#b-' + d.billet)?.scrollIntoView({ block: 'start' }); } if (d.copie) return copier(d.copie); if (d.pj) return voirPj(d.pj); if (d.son) return ecouter(d.son);
     if (d.otepj) { lire($('form', F)); E.pj = E.pj.filter((x) => x !== d.otepj); sale = true; $('#pjs', F).innerHTML = pjs(E, 1); vignettes(F); }
-    if (d.oteliste) { const id = v.id, i = v.liste.findIndex((x) => x.id === d.oteliste), x = v.liste[i]; return changer(id, (y) => { y.liste = y.liste.filter((z) => z.id !== x.id); }).then(() => { rendre(); bulle('Retiré', { t: 'Annuler', f: () => changer(id, (y) => { y.liste.splice(i, 0, x); }).then(rendre).catch(rate) }); }); }
+    if (d.ligne) { const x = v.liste.find((y) => y.id === d.ligne); return x && feuilleLigne(x); }
+    if (d.oteliste) { const id = v.id, i = v.liste.findIndex((x) => x.id === d.oteliste), x = v.liste[i]; return changer(id, (y) => { y.liste = y.liste.filter((z) => z.id !== x.id); }).then(() => { rendre(); bulle('Supprimé', { t: 'Annuler', f: () => changer(id, (y) => { y.liste.splice(i, 0, x); }).then(rendre).catch(rate) }); }); }
   }).catch(rate);
 });
 document.addEventListener('change', (ev) => {
@@ -426,12 +438,18 @@ document.addEventListener('change', (ev) => {
 document.addEventListener('submit', (ev) => {
   ev.preventDefault(); const f = ev.target, d = new FormData(f), err = (t) => { const z = $('.err', f); z.textContent = t; z.hidden = !t; };
   (async () => {
-    if (f.dataset.form === 'liste') { const t = d.get('t').trim(); if (!t) return; await changer(v.id, (y) => { y.liste.push({ id: C.nouvelId(), t, fait: false }); }); rendre(); $('[data-form=liste] input').focus(); }
+    if (f.dataset.form === 'ligne') {
+      const t = d.get('t').trim(), s = d.get('s'), id = f.dataset.id || C.nouvelId(); if (!t) return err('Écrivez quelque chose.');
+      await changer(v.id, (y) => { const x = y.liste.find((z) => z.id === id); if (x) Object.assign(x, { t, s }); else y.liste.push({ id, t, s, fait: false }); });
+      /* après la fermeture : le navigateur remet d'abord l'ancienne position */
+      addEventListener('popstate', () => setTimeout(() => $(`[data-coche="${CSS.escape(id)}"],[data-ligne="${CSS.escape(id)}"]`, app)?.closest('.coche').scrollIntoView({ block: 'center' }), 60), { once: true });
+      const neuf = !f.dataset.id; fini(); bulle(neuf ? 'Ajouté' : 'Corrigé');
+    }
     if (f.dataset.form === 'recevoir') { try { apercu([await C.depuisTexte(d.get('lien'))]); } catch (e) { err(e.message); } }
     if (f.dataset.form === 'voyage') {
       const nom = d.get('nom').trim(); if (!nom) return err('Donnez un nom à ce voyage.'); const genre = d.get('genre'), teinte = d.get('teinte');
       if (f.dataset.id) { await changer(v.id, (y) => { Object.assign(y, { nom, genre, teinte }); }); if (genre !== 'omra' && onglet === 'lieux') onglet = 'now'; return fini(); }
-      const x = { id: C.nouvelId(), nom, genre, teinte, maj: 0, masque: false, etapes: [], liste: LISTES[genre].map((t) => ({ id: C.nouvelId(), t, fait: false })) }; await garder(x); sale = false;
+      const x = { id: C.nouvelId(), nom, genre, teinte, maj: 0, masque: false, etapes: [], liste: LISTES[genre].map((t) => ({ id: C.nouvelId(), t, s: section({ t }), fait: false })) }; await garder(x); sale = false;
       F.close(); remplir(''); v = x; onglet = 'now'; history.replaceState({ v: x.id }, ''); rendre(); scrollTo(0, 0);
     }
     if (f.dataset.form === 'etape') {
